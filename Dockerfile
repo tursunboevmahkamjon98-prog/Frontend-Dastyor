@@ -10,6 +10,13 @@ RUN npm ci
 FROM node:20-alpine AS builder
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
+# Bump this string any time a deploy's `COPY . .` comes back CACHED despite
+# real source changes (seen once, cause unconfirmed — a server building
+# right after a `.dockerignore` context change). Changing this ARG's
+# default value is the one thing guaranteed to invalidate every layer from
+# here on, since it's part of the Dockerfile's own instruction text, not
+# the file content Docker hashes for COPY.
+ARG CACHE_BUST=2026-11-29-01
 COPY . .
 
 # Baked into the client bundle at build time (the Next.js NEXT_PUBLIC_*
