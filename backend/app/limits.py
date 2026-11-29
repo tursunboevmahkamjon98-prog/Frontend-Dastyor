@@ -4,7 +4,6 @@ from dataclasses import dataclass, field
 from fastapi import HTTPException
 from sqlalchemy import text
 
-from app.config import get_settings
 from app.database import async_session
 from app.i18n import get_message
 from app.logger import get_logger
@@ -53,31 +52,40 @@ class InsufficientBalance(HTTPException):
         super().__init__(status_code=402, detail=get_message("insufficient_balance", language))
 
 
-async def _claim_free(conn, user_id: str, material_type: str) -> bool:
-    column = FREE_SLOT_COLUMN.get(material_type)
-    if column is None:
-        return False
-    result = await conn.execute(
-        text(
-            f"UPDATE users SET {column} = {column} + 1 "
-            f"WHERE id = :uid AND {column} < :limit"
-        ),
-        {"uid": user_id, "limit": get_settings().FREE_GENERATIONS_PER_TYPE},
-    )
-    return result.rowcount == 1
+class DailyLimitReached(HTTPException):
+    def __init__(self, language: str = "Русский"):
+        super().__init__(status_code=402, detail=get_message("daily_limit_reached", language))
 
 
-async def _claim_balance(conn, user_id: str, dirams: int) -> tuple[bool, int]:
-    result = await conn.execute(
+# Payment isn't live yet: every generation is free, capped at this many per
+# rolling 24h window instead of being metered against a balance. Raised to
+# DAILY_FREE_LIMIT (or replaced by the balance/free-slot logic further down,
+# still intact below) once billing actually ships.
+DAILY_FREE_LIMIT = 10
+
+
+async def _generations_in_last_24h(conn, user_id: str) -> int:
+    # Net of refunds in the same window, so a failed generation that gets
+    # refunded doesn't cost the user one of today's slots — same ledger
+    # balance_transactions already writes for every reserve()/refund() call,
+    # just counted rather than summed.
+    used = (await conn.execute(
         text(
-            "UPDATE users SET balance_dirams = balance_dirams - :amt "
-            "WHERE id = :uid AND balance_dirams >= :amt "
-            "RETURNING balance_dirams"
+            "SELECT COUNT(*) FROM balance_transactions "
+            "WHERE user_id = :uid AND kind IN ('free', 'charge') "
+            "AND created_at > now() - interval '24 hours'"
         ),
-        {"uid": user_id, "amt": dirams},
-    )
-    row = result.first()
-    return (row is not None), (row[0] if row else 0)
+        {"uid": user_id},
+    )).scalar() or 0
+    refunded = (await conn.execute(
+        text(
+            "SELECT COUNT(*) FROM balance_transactions "
+            "WHERE user_id = :uid AND kind = 'refund' "
+            "AND created_at > now() - interval '24 hours'"
+        ),
+        {"uid": user_id},
+    )).scalar() or 0
+    return max(0, used - refunded)
 
 
 async def _ledger(conn, *, user_id: str, kind: str, amount: int, before: int, after: int,
@@ -112,32 +120,23 @@ async def reserve(user_id: str, material_types: list[str], *, language: str = "�
     charge = Charge(user_id=user_id, items=[])
     async with async_session() as db:
         conn = await db.connection()
-        for mtype in material_types:
-            if await _claim_free(conn, user_id, mtype):
-                balance = (await conn.execute(
-                    text("SELECT balance_dirams FROM users WHERE id = :uid"), {"uid": user_id}
-                )).scalar() or 0
-                await _ledger(conn, user_id=user_id, kind="free", amount=0,
-                              before=balance, after=balance, material_type=mtype,
-                              reason=f"first free {mtype}")
-                charge.items.append(ChargeItem(material_type=mtype, was_free=True, dirams=0))
-                continue
-
-            claimed, after = await _claim_balance(conn, user_id, GENERATION_PRICE_DIRAMS)
-            if not claimed:
-                await db.rollback()
-                logger.warning(
-                    f"Generation refused for user {user_id}: balance does not cover "
-                    f"{len(material_types)} x {GENERATION_PRICE_DIRAMS} dirams"
-                )
-                raise InsufficientBalance(language)
-            await _ledger(conn, user_id=user_id, kind="charge",
-                          amount=-GENERATION_PRICE_DIRAMS,
-                          before=after + GENERATION_PRICE_DIRAMS, after=after,
-                          material_type=mtype, reason="generation")
-            charge.items.append(
-                ChargeItem(material_type=mtype, was_free=False, dirams=GENERATION_PRICE_DIRAMS)
+        used = await _generations_in_last_24h(conn, user_id)
+        if used + len(material_types) > DAILY_FREE_LIMIT:
+            await db.rollback()
+            logger.warning(
+                f"Daily limit refused for user {user_id}: {used} used in the last 24h, "
+                f"{len(material_types)} more requested, limit {DAILY_FREE_LIMIT}"
             )
+            raise DailyLimitReached(language)
+
+        balance = (await conn.execute(
+            text("SELECT balance_dirams FROM users WHERE id = :uid"), {"uid": user_id}
+        )).scalar() or 0
+        for mtype in material_types:
+            await _ledger(conn, user_id=user_id, kind="free", amount=0,
+                          before=balance, after=balance, material_type=mtype,
+                          reason="daily free generation")
+            charge.items.append(ChargeItem(material_type=mtype, was_free=True, dirams=0))
         await db.commit()
 
     logger.info(

@@ -187,6 +187,7 @@ const ru = {
   
   "billing.title": "Баланс",
   "billing.subtitle": "Пополнение и история",
+  "billing.comingSoon": "Пока недоступно. Скоро будет добавлено.",
   "billing.subtitleAdmin": "Пополнение через администратора",
   "billing.howToTitle": "Как пополнить баланс",
   "billing.howToBody": "Напишите или позвоните администратору, оплатите удобным способом — и он пополнит ваш баланс в течение рабочего дня.",
@@ -577,6 +578,7 @@ const ru = {
   "landing.nav.subjects": "Предметы",
   "landing.nav.faq": "Вопросы",
   "landing.start": "Начать",
+  "landing.nav.dashboard": "Перейти в кабинет",
 
   "landing.hero.badge": "Учебные материалы с помощью ИИ",
   "landing.announcement.text": "Конспект, тест, презентация и лекция — за секунды с помощью ИИ.",
@@ -923,6 +925,7 @@ const tg: Messages = {
 
   "billing.title": "Баланс",
   "billing.subtitle": "Пуркунӣ ва таърих",
+  "billing.comingSoon": "Ҳоло дастрас нест. Ба зудӣ илова мешавад.",
   "billing.subtitleAdmin": "Пуркунӣ тавассути маъмур",
   "billing.howToTitle": "Чӣ тавр баланс пур кардан мумкин",
   "billing.howToBody": "Ба маъмур нависед ё занг занед, бо тарзи қулай пардохт кунед — ӯ дар давоми рӯзи корӣ баланси шуморо пур мекунад.",
@@ -1300,6 +1303,7 @@ const tg: Messages = {
   "landing.nav.subjects": "Фанҳо",
   "landing.nav.faq": "Саволҳо",
   "landing.start": "Оғоз",
+  "landing.nav.dashboard": "Ба кабинет гузаред",
 
   "landing.hero.badge": "Маводҳои таълимӣ бо ёрии AI",
   "landing.announcement.text": "Конспект, тест, презентатсия ва лексия — дар якчанд сония бо ёрии AI.",
@@ -1639,6 +1643,7 @@ const en: Messages = {
 
   "billing.title": "Balance",
   "billing.subtitle": "Top-ups and history",
+  "billing.comingSoon": "Not available yet. Coming soon.",
   "billing.subtitleAdmin": "Top-ups through an administrator",
   "billing.howToTitle": "How to top up",
   "billing.howToBody": "Message or call the administrator, pay however suits you — they will credit your balance within the working day.",
@@ -2016,6 +2021,7 @@ const en: Messages = {
   "landing.nav.subjects": "Subjects",
   "landing.nav.faq": "FAQ",
   "landing.start": "Get started",
+  "landing.nav.dashboard": "Go to dashboard",
 
   "landing.hero.badge": "AI-powered teaching materials",
   "landing.announcement.text": "Lesson notes, tests, slides, and lectures — in seconds with AI.",

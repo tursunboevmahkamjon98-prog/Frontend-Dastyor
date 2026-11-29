@@ -4,10 +4,12 @@ import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import LocaleSwitcher from "@/components/LocaleSwitcher";
 import { useT } from "@/lib/i18n";
+import { useAuth } from "@/lib/auth-context";
 import { NAV_LINKS } from "./constants";
 
 export default function Header() {
   const t = useT();
+  const { user, loading } = useAuth();
 
   return (
     <header className="sticky top-0 z-30 border-b border-border-light/60 bg-background/75 backdrop-blur-xl">
@@ -36,15 +38,26 @@ export default function Header() {
         </nav>
         <div className="flex shrink-0 items-center justify-self-end gap-1.5 sm:gap-3">
           <LocaleSwitcher />
-          <Link href="/login" className="group hidden items-center gap-2 rounded-full border border-white/90 bg-white/65 py-1.5 pl-4 pr-1.5 text-sm font-semibold text-text-primary shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] transition hover:border-primary/20 hover:bg-white sm:inline-flex">
-            {t("login.submit")}
-            <span className="grid h-8 w-8 place-items-center rounded-full bg-primary text-white shadow-[0_2px_0_0_var(--color-primary-dark)] transition group-hover:rotate-45">
-              <ArrowUpRight className="h-4 w-4" />
-            </span>
-          </Link>
-          <Link href="/register" className="whitespace-nowrap rounded-full bg-gradient-to-b from-primary-light to-primary px-4 py-2.5 text-sm font-semibold text-white shadow-[0_3px_0_0_var(--color-primary-dark)] transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_4px_0_0_var(--color-primary-dark)] active:translate-y-px active:shadow-[0_1px_0_0_var(--color-primary-dark)] sm:px-5">
-            {t("landing.start")}
-          </Link>
+          {!loading && (
+            user ? (
+              <Link href="/dashboard" className="group flex items-center gap-2 whitespace-nowrap rounded-full bg-gradient-to-b from-primary-light to-primary px-4 py-2.5 text-sm font-semibold text-white shadow-[0_3px_0_0_var(--color-primary-dark)] transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_4px_0_0_var(--color-primary-dark)] active:translate-y-px active:shadow-[0_1px_0_0_var(--color-primary-dark)] sm:px-5">
+                {t("landing.nav.dashboard")}
+                <ArrowUpRight className="h-4 w-4 transition group-hover:translate-x-0.5" />
+              </Link>
+            ) : (
+              <>
+                <Link href="/login" className="group hidden items-center gap-2 rounded-full border border-white/90 bg-white/65 py-1.5 pl-4 pr-1.5 text-sm font-semibold text-text-primary shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] transition hover:border-primary/20 hover:bg-white sm:inline-flex">
+                  {t("login.submit")}
+                  <span className="grid h-8 w-8 place-items-center rounded-full bg-primary text-white shadow-[0_2px_0_0_var(--color-primary-dark)] transition group-hover:rotate-45">
+                    <ArrowUpRight className="h-4 w-4" />
+                  </span>
+                </Link>
+                <Link href="/register" className="whitespace-nowrap rounded-full bg-gradient-to-b from-primary-light to-primary px-4 py-2.5 text-sm font-semibold text-white shadow-[0_3px_0_0_var(--color-primary-dark)] transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_4px_0_0_var(--color-primary-dark)] active:translate-y-px active:shadow-[0_1px_0_0_var(--color-primary-dark)] sm:px-5">
+                  {t("landing.start")}
+                </Link>
+              </>
+            )
+          )}
         </div>
       </div>
     </header>
