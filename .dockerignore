@@ -2,6 +2,14 @@ node_modules
 .next
 *.log
 
+# The repo's git history now carries the ~5.6GB book library (committed
+# so a plain `git pull` is enough to deploy it — see book_library_assemble.py).
+# Docker includes .git/ in the build context by default, so without this
+# line every frontend build (context: repo root) was re-sending that
+# entire history on top of the actual source files, multi-minute context
+# transfers included.
+.git/
+
 # This repo's build context is its ROOT (see docker-compose.yml's
 # frontend `context: .`), and the frontend Dockerfile does `COPY . .` —
 # so without this line the ENTIRE backend/ tree (~7.5 MB of Python,
