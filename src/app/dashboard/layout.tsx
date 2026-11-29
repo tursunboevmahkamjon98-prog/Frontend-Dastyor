@@ -3,14 +3,13 @@
 import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
-import { Home, Layers, PlusCircle, User, WifiOff, BookOpen, Wallet, LogOut, Gamepad2, Smartphone, Download } from "lucide-react";
+import { Home, Layers, PlusCircle, User, WifiOff, BookOpen, Wallet, LogOut, Gamepad2 } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { useOnlineStatus } from "@/lib/use-online-status";
 import { markBackNavigationListener } from "@/lib/back-navigation";
 import { API_ORIGIN } from "@/lib/api";
 import { useT, useAccountLocale } from "@/lib/i18n";
 import type { MessageKey } from "@/lib/messages";
-import AppUpdateBanner from "@/components/AppUpdateBanner";
 import BillingLink from "@/components/BillingLink";
 
 type NavItem = { href: string; labelKey: MessageKey; icon: typeof Home; exact?: boolean; external?: boolean };
@@ -80,8 +79,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </div>
       )}
 
-      <AppUpdateBanner />
-
       {}
       <aside className="fixed inset-y-0 left-0 z-20 hidden w-64 flex-col border-r border-border-light bg-white lg:flex">
         <Link href="/dashboard" className="flex items-center gap-2.5 px-5 py-6">
@@ -115,23 +112,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             );
           })}
         </nav>
-
-        {/* Android app download, same file as the landing hero button
-            (public/dastyor.apk). */}
-        <a
-          href="/dastyor.apk"
-          download
-          className="group mx-3 mb-3 flex min-h-[64px] items-center gap-3 overflow-hidden rounded-xl bg-text-primary p-3.5 shadow-[0_3px_0_0_rgba(0,0,0,0.35)] transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_4px_0_0_rgba(0,0,0,0.35),0_10px_20px_-8px_rgba(41,19,21,0.45)]"
-        >
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/25 transition group-hover:scale-110">
-            <Smartphone className="h-4 w-4 text-primary-light" />
-          </span>
-          <span className="min-w-0 flex-1 leading-tight">
-            <span className="block text-[11px] leading-tight text-white/60">{t("landing.hero.apkTitle")}</span>
-            <span className="block text-sm font-bold leading-tight text-white">rahnamo.apk</span>
-          </span>
-          <Download className="h-4 w-4 shrink-0 text-white/70 transition group-hover:translate-y-0.5" />
-        </a>
 
         {}
         <BillingLink

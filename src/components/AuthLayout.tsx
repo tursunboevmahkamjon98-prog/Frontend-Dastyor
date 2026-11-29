@@ -40,7 +40,6 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
       {}
       <div className="relative flex flex-1 flex-col items-center justify-center px-4 py-10 sm:px-6">
         <LocaleSwitcher className="absolute right-4 top-4 sm:right-6 sm:top-6" />
-        <div className="mb-5 mt-8 w-full max-w-[240px] lg:hidden"><AuthTabletPreview /></div>
         <div className="w-full max-w-sm" style={{ animation: "landing-reveal 0.5s ease-out both" }}>
           {children}
         </div>
