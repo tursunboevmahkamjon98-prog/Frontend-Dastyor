@@ -19,7 +19,7 @@ import os
 import re
 from pathlib import Path
 
-from app import book_sources
+from app import book_library_assemble, book_sources
 from app.config import get_settings
 from app.document_extract import extract_source_text
 
@@ -31,9 +31,21 @@ from app.document_extract import extract_source_text
 # on disk changes (mtime no longer matches).
 _EXTRACTION_CACHE_DIR = Path(__file__).resolve().parent.parent / ".cache" / "book_extractions"
 
+# book_library_chunks/ only exists where the split library was actually
+# committed (see book_library_assemble.py's docstring for why it is split
+# at all). When it is there, rebuild the real files from it and use THAT as
+# the library root -- this is what makes a plain `git pull` self-sufficient
+# on a fresh server, no BOOK_LIBRARY_DIR env var or manual file copy needed.
+# Where it isn't there (this developer's own machine, with the real library
+# already at its configured path), behaviour is unchanged.
+_CHUNKS_DIR = Path(__file__).resolve().parent / "book_library_chunks"
+_ASSEMBLED_DIR = Path(__file__).resolve().parent / "book_library_assembled"
+if _CHUNKS_DIR.is_dir():
+    book_library_assemble.assemble(_CHUNKS_DIR, _ASSEMBLED_DIR)
 
-LIBRARY_ROOT = Path(
-    os.getenv("BOOK_LIBRARY_DIR", get_settings().BOOK_LIBRARY_DIR)
+LIBRARY_ROOT = (
+    _ASSEMBLED_DIR if _CHUNKS_DIR.is_dir()
+    else Path(os.getenv("BOOK_LIBRARY_DIR", get_settings().BOOK_LIBRARY_DIR))
 )
 SUPPORTED_EXTENSIONS = {".pdf", ".docx", ".txt", ".md", ".markdown"}
 

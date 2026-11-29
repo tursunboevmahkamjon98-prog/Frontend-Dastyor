@@ -1,0 +1,8 @@
+# Rebuilt inside the container at import time from app/book_library_chunks/
+# (see app/book_library_assemble.py). If this exists in the build context
+# (e.g. a dev machine that already assembled it locally), baking it into the
+# image too would double the image size for data the container reconstructs
+# itself on first boot anyway.
+app/book_library_assembled/
+__pycache__/
+**/__pycache__/

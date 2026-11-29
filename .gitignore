@@ -74,6 +74,11 @@ backend/tests/_decks/
 # judgment call for a private, personal-use repo); this one does not.
 backend/app/textbooks_cache/
 
+# Rebuilt at import time from backend/app/book_library_chunks/ (see
+# book_library_assemble.py) -- committing this too would duplicate the
+# same ~5GB a second time for no reason, since it's fully derived.
+backend/app/book_library_assembled/
+
 # Local dev scratch (not source)
 /.next-dev/
 backend/.cache/
