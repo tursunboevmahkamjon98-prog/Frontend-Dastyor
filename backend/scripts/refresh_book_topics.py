@@ -32,18 +32,6 @@ from app import book_library, book_topics
 from app.database import async_session
 
 
-def _resolvable_books() -> dict[str, dict]:
-    subjects = list(book_library.SUBJECT_BUCKETS.keys())
-    grades = [f"{i} класс" for i in range(1, 12)]
-    books: dict[str, dict] = {}
-    for subject in subjects:
-        for grade in grades:
-            best = book_library.find_best(subject, grade)
-            if best and best["id"] not in books:
-                books[best["id"]] = best
-    return books
-
-
 async def _seed(db, book_id: str, title: str, pages: list[str]) -> dict:
     return await book_topics.ensure_topics(db, book_id, title, pages)
 
@@ -88,7 +76,7 @@ def main() -> None:
     if dump_dir:
         dump_dir.mkdir(parents=True, exist_ok=True)
 
-    books = _resolvable_books()
+    books = book_library.resolvable_books()
     items = list(books.values())
     if args.limit:
         items = items[:args.limit]

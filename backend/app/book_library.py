@@ -13,6 +13,7 @@ store and the normal page/chapter selection and RAG generation flow is reused.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import os
@@ -22,6 +23,9 @@ from pathlib import Path
 from app import book_library_assemble, book_sources
 from app.config import get_settings
 from app.document_extract import extract_source_text
+from app.logger import get_logger
+
+logger = get_logger(__name__)
 
 # Extracting a library book can mean OCR-ing a fully scanned textbook (one to
 # a few minutes). book_sources' own store only caches that per user for 24h,
@@ -256,6 +260,21 @@ def _find_best_single(subject: str | None, grade: str | None) -> dict | None:
     return candidates[0]
 
 
+def resolvable_books() -> dict[str, dict]:
+    """Every book find_best() can resolve to, across every (subject, grade)
+    combo the live app offers -- used to warm the OCR/extraction cache for
+    the whole catalog ahead of a teacher ever opening a given book."""
+    subjects = list(SUBJECT_BUCKETS.keys())
+    grades = [f"{i} класс" for i in range(1, 12)]
+    books: dict[str, dict] = {}
+    for subject in subjects:
+        for grade in grades:
+            best = find_best(subject, grade)
+            if best and best["id"] not in books:
+                books[best["id"]] = best
+    return books
+
+
 def find_best(subject: str | None, grade: str | None) -> dict | None:
     """Pick the single most likely textbook for a subject + grade pair.
 
@@ -366,3 +385,32 @@ def extract(book_id: str) -> dict:
         extracted = _extract_text_document(path, raw)
     _store_cached_extraction(book_id, source_mtime, extracted)
     return extracted
+
+
+async def warm_cache_in_background() -> None:
+    """Extracts (OCR included) every resolvable book that isn't already
+    cached, one at a time, in the background.
+
+    The operator here only ever runs `git pull && docker compose up -d
+    --build` -- there's no separate step to manually pre-warm a fully-scanned
+    textbook's OCR cache before a teacher hits it live. Called fire-and-forget
+    from the app's startup (not awaited there), so a slow first pass never
+    delays startup or the healthcheck; already-cached books (the common case
+    on every redeploy after the first, since the cache now lives in a
+    persisted volume) cost one cheap stat() call each and finish in well
+    under a second.
+    """
+    try:
+        books = await asyncio.to_thread(resolvable_books)
+    except Exception as exc:
+        logger.warning(f"book cache warm-up: could not list resolvable books: {exc}")
+        return
+    ok, failed = 0, 0
+    for record in books.values():
+        try:
+            await asyncio.to_thread(extract, record["id"])
+            ok += 1
+        except Exception as exc:
+            failed += 1
+            logger.warning(f"book cache warm-up: failed on {record['relative_path']}: {exc}")
+    logger.info(f"book cache warm-up: done, {ok} ok, {failed} failed out of {len(books)}")

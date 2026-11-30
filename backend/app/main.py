@@ -86,6 +86,18 @@ async def lifespan(app: FastAPI):
             logger.error(f"DRAWING FONT PROBLEM: {problem}")
     except Exception as e:
         logger.warning(f"Startup asset check skipped: {e}")
+
+    # Fire-and-forget: OCR a fully-scanned textbook can take minutes, longer
+    # than a reverse proxy in front of this app is willing to hold a request
+    # open. Warming every resolvable book's extraction cache here means a
+    # teacher is never the first (and the request-timing-out one) to pay
+    # that cost live -- and since the cache lives in a persisted volume, only
+    # a book that's new or changed since the last deploy actually costs
+    # anything here; everything else is a near-instant cache hit.
+    import asyncio
+    from app import book_library
+    asyncio.create_task(book_library.warm_cache_in_background())
+
     yield
 
 
