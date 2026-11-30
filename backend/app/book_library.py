@@ -35,6 +35,17 @@ logger = get_logger(__name__)
 # on disk changes (mtime no longer matches).
 _EXTRACTION_CACHE_DIR = Path(__file__).resolve().parent.parent / ".cache" / "book_extractions"
 
+# Pre-extracted (OCR already run) results for the catalog, generated on a dev
+# machine by scripts/seed_book_cache.py and committed to git -- a weak VPS
+# running the live OCR pass itself for a fully-scanned textbook is slow
+# enough that a reverse proxy in front of it gives up before the request
+# comes back. A seeded book is instant on its very first real selection,
+# anywhere, with no OCR ever running on the server at all. Not
+# mtime-validated like _EXTRACTION_CACHE_DIR above (a committed seed and its
+# committed source PDF change together, in the same commit, by construction);
+# re-run the script and commit again if a seeded book's file is ever replaced.
+_SEED_CACHE_DIR = Path(__file__).resolve().parent / "book_extraction_seed"
+
 # book_library_chunks/ only exists where the split library was actually
 # committed (see book_library_assemble.py's docstring for why it is split
 # at all). When it is there, rebuild the real files from it and use THAT as
@@ -359,6 +370,17 @@ def _store_cached_extraction(book_id: str, source_mtime: float, extracted: dict)
         pass  # Caching is an optimization; extraction already succeeded without it.
 
 
+def _load_seed_extraction(book_id: str) -> dict | None:
+    try:
+        raw = (_SEED_CACHE_DIR / f"{book_id}.json").read_text(encoding="utf-8")
+    except OSError:
+        return None
+    try:
+        return json.loads(raw)
+    except ValueError:
+        return None
+
+
 def extract(book_id: str) -> dict:
     _, path = _record(book_id)
     try:
@@ -368,6 +390,10 @@ def extract(book_id: str) -> dict:
     cached = _load_cached_extraction(book_id, source_mtime)
     if cached is not None:
         return cached
+    seeded = _load_seed_extraction(book_id)
+    if seeded is not None:
+        _store_cached_extraction(book_id, source_mtime, seeded)
+        return seeded
     try:
         raw = path.read_bytes()
     except OSError as exc:
