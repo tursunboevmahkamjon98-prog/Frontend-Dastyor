@@ -67,6 +67,13 @@ services:
       # every teacher's avatar and every lesson illustration on disk
       # while the DB rows still point at paths that no longer exist.
       - backend_uploads:/app/uploads
+      # book_library.py OCRs a fully-scanned textbook once and caches the
+      # result here forever (app/book_library.py's _EXTRACTION_CACHE_DIR) —
+      # without a volume that cache lived only in the old container's
+      # writable layer, so every `docker compose up -d --build` silently
+      # threw it away and the next teacher to open that book paid for a
+      # live multi-minute OCR pass inside the request again.
+      - backend_book_cache:/app/.cache
     ports:
       # Host 8586 -> container 8001. The container port follows the
       # backend Dockerfile, which serves 8001; only the HOST side is 8586,
@@ -146,3 +153,4 @@ services:
 volumes:
   postgres_data:
   backend_uploads:
+  backend_book_cache:
