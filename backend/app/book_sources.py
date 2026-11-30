@@ -13,6 +13,7 @@ import re
 import secrets
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 from pypdf import PdfReader
@@ -86,31 +87,66 @@ def _chapters(reader: PdfReader, pages: list[str]) -> list[dict]:
             for i, entry in enumerate(starts)]
 
 
-def _ocr_page(raw: bytes, page_index: int) -> str:
+def _ocr_languages() -> str:
+    import pytesseract
+    from app.telegram.ocr import tesseract_available
+    if not tesseract_available():
+        raise BookError("ocr_unavailable")
+    try:
+        available = set(pytesseract.get_languages(config=""))
+    except Exception as exc:
+        raise BookError("ocr_unavailable") from exc
+    languages = "+".join(code for code in ("rus", "eng") if code in available)
+    if not languages:
+        raise BookError("ocr_unavailable")
+    return languages
+
+
+def _ocr_pages(raw: bytes, indices: list[int]) -> dict[int, str]:
+    """OCRs several pages of the same PDF, e.g. an entire fully-scanned
+    textbook, far faster than one at a time.
+
+    pdfium itself is not thread-safe, so every page is rendered to an image
+    up front on this one thread, through a single shared document handle
+    (also skips re-opening/re-parsing the whole file once per page, which
+    cost real time for a 60MB+ scan). Only the actual tesseract recognition
+    -- an independent subprocess call per image -- runs concurrently, since
+    that is what actually costs CPU time; rendering a page is comparatively
+    cheap.
+    """
     try:
         import pypdfium2 as pdfium
         import pytesseract
-        from app.telegram.ocr import tesseract_available
-        if not tesseract_available():
-            raise BookError("ocr_unavailable")
-        try:
-            available = set(pytesseract.get_languages(config=""))
-        except Exception as exc:
-            raise BookError("ocr_unavailable") from exc
-        languages = "+".join(code for code in ("rus", "eng") if code in available)
-        if not languages:
-            raise BookError("ocr_unavailable")
     except ImportError as exc:
         raise BookError("ocr_unavailable") from exc
+    languages = _ocr_languages()
+
+    images: dict[int, object] = {}
+    document = pdfium.PdfDocument(raw)
     try:
-        document = pdfium.PdfDocument(raw)
-        try:
-            image = document[page_index].render(scale=1.5).to_pil()
-            return pytesseract.image_to_string(image, lang=languages, timeout=8).strip()
-        finally:
-            document.close()
-    except Exception as exc:
-        raise BookError("ocr_failed") from exc
+        for index in indices:
+            try:
+                images[index] = document[index].render(scale=1.5).to_pil()
+            except Exception:
+                continue  # this page's render failed; leave it blank, OCR the rest
+    finally:
+        document.close()
+    if not images:
+        raise BookError("ocr_failed")
+
+    def _recognize(index: int) -> str:
+        return pytesseract.image_to_string(images[index], lang=languages, timeout=8).strip()
+
+    results: dict[int, str] = {}
+    with ThreadPoolExecutor(max_workers=min(3, len(images))) as pool:
+        futures = {pool.submit(_recognize, index): index for index in images}
+        for future in as_completed(futures):
+            index = futures[future]
+            try:
+                results[index] = future.result()
+            except Exception:
+                pass  # this page's OCR failed; leave it blank, keep the rest
+    return results
 
 
 def extract_pdf(
@@ -144,11 +180,14 @@ def extract_pdf(
         if len(blank) > max_ocr_pages:
             raise BookError("too_many_scanned_pages")
         ocr_error: BookError | None = None
-        for index in blank:
+        if blank:
             try:
-                pages[index] = _ocr_page(raw, index)[:16000]
+                ocr_results = _ocr_pages(raw, blank)
             except BookError as exc:
                 ocr_error = exc
+                ocr_results = {}
+            for index, text in ocr_results.items():
+                pages[index] = text[:16000]
         if not any(len(text.strip()) >= 20 for text in pages):
             raise ocr_error or BookError("no_text")
         unreadable = sum(len(text.strip()) < 20 for text in pages)
