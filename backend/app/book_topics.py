@@ -57,6 +57,7 @@ _HEADING_RE = re.compile(
     r"урок\s*\d*|"
     r"chapter\s+\d+|"
     r"unit\s+\d+|"
+    r"lesson\s+[ivxlcdm\d]+|"
     r"\d{1,2}(?:\.\d{1,2}){1,2}[.\)]?\s+\S"  # multi-level numbering like "1.2 Title", not a bare "1."
     r")",
     re.IGNORECASE,
@@ -121,8 +122,11 @@ _MIN_CONFIDENT_TOPICS = 3
 # A real table of contents page: most of its lines are "Title ..... 12" --
 # text, a dot/space leader, then a trailing page number. Tajik textbooks
 # commonly print this at the BACK of the book, not the front, so this scans
-# every page rather than assuming a position.
-_DOT_LEADER_RE = re.compile(r"^(.{3,}?[^\s.·…])[ .·…]{2,}(\d{1,4})\s*$")
+# every page rather than assuming a position. The leader needs >=3 chars: an
+# answer-key page ("...41. Не: ... = 41 · 43. 42. ...") also ends plenty of
+# lines in ". <number>", which is only a 2-char leader -- requiring 3 is
+# enough to tell a real dot-leader apart from that sentence-ending coincidence.
+_DOT_LEADER_RE = re.compile(r"^(.{3,}?[^\s.·…])[ .·…]{3,}(\d{1,4})\s*$")
 _BARE_PAGE_NUMBER_RE = re.compile(r"^\d{1,4}$")
 _CHAPTER_START_RE = re.compile(
     r"^(?:боб(?:и)?\s*[ivxlcdm\d]|глава\s+\d|раздел\s+\d|фасл(?:и)?\s*\d)",
