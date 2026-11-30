@@ -564,6 +564,7 @@ class AdminDashboardStats(BaseModel):
     total_tests: int
     total_presentations: int
     total_materials: int
+    active_7d_users: int = 0
 
 
 class AdminUserOut(BaseModel):
@@ -576,6 +577,7 @@ class AdminUserOut(BaseModel):
     balance_somoni: float = 0
     language: str
     created_at: datetime
+    last_seen_at: datetime | None = None
     konspekt_count: int
     test_count: int
     presentation_count: int

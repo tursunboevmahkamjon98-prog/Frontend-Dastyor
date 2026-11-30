@@ -47,6 +47,11 @@ class User(Base):
     short_id: Mapped[str | None] = mapped_column(String(6), unique=True, index=True, default=None)
     balance_dirams: Mapped[int] = mapped_column(default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    # Bumped (throttled, see auth.get_current_user) on any authenticated
+    # request -- drives the admin console's "active in the last N days" view.
+    # NULL for a user who has never made an authenticated request since this
+    # column was added.
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
 
     konspekts = relationship("Konspekt", back_populates="owner", cascade="all, delete-orphan")
     presentations = relationship("Presentation", back_populates="owner", cascade="all, delete-orphan")

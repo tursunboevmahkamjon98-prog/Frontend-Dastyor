@@ -138,6 +138,9 @@ async def init_db():
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS short_id VARCHAR(6)"
         ))
         await conn.execute(text(
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMPTZ"
+        ))
+        await conn.execute(text(
             "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_short_id ON users (short_id)"
         ))
         missing = (await conn.execute(text(

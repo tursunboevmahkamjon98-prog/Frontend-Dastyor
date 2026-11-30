@@ -194,7 +194,21 @@ async def get_current_user(
     if user is None:
         raise HTTPException(status_code=401, detail="User not found")
     await _ensure_short_id(user, db)
+    _touch_last_seen(user)
     return user
+
+
+# Every authenticated request goes through here, so this fires often -- a
+# 5-minute throttle keeps it to one write per user per window instead of one
+# per request, while still giving the admin console a "active in the last 7
+# days" view that's accurate to within a few minutes.
+_LAST_SEEN_THROTTLE = timedelta(minutes=5)
+
+
+def _touch_last_seen(user: User) -> None:
+    now = datetime.now(timezone.utc)
+    if user.last_seen_at is None or now - user.last_seen_at >= _LAST_SEEN_THROTTLE:
+        user.last_seen_at = now
 
 
 async def get_current_admin(user: User = Depends(get_current_user)) -> User:

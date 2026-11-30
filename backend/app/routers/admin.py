@@ -1,5 +1,6 @@
 import json
 import uuid
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -37,12 +38,17 @@ async def get_admin_stats(
     konspekts = (await db.execute(select(func.count()).select_from(Konspekt))).scalar() or 0
     tests = (await db.execute(select(func.count()).select_from(Test))).scalar() or 0
     presentations = (await db.execute(select(func.count()).select_from(Presentation))).scalar() or 0
+    cutoff = datetime.now(timezone.utc) - timedelta(days=7)
+    active_7d = (await db.execute(
+        select(func.count()).select_from(User).where(User.last_seen_at >= cutoff)
+    )).scalar() or 0
     return AdminDashboardStats(
         total_users=users,
         total_konspekts=konspekts,
         total_tests=tests,
         total_presentations=presentations,
         total_materials=konspekts + tests + presentations,
+        active_7d_users=active_7d,
     )
 
 
@@ -54,6 +60,7 @@ _USER_SORTS = {
     "materials_desc": lambda k, t, p: (k + t + p).desc(),
     "materials_asc": lambda k, t, p: (k + t + p).asc(),
     "name_asc": lambda k, t, p: User.full_name.asc(),
+    "last_seen_desc": lambda k, t, p: User.last_seen_at.desc().nulls_last(),
 }
 
 
@@ -63,6 +70,7 @@ async def list_users(
     sort: str = "created_desc",
     premium_only: bool = False,
     admin_only: bool = False,
+    active_7d_only: bool = False,
     limit: int = 50,
     offset: int = 0,
     admin: User = Depends(get_current_admin),
@@ -79,7 +87,7 @@ async def list_users(
     )
     query = select(
         User.id, User.full_name, User.email, User.phone, User.role, User.is_premium, User.balance_dirams,
-        User.language, User.created_at, User.short_id,
+        User.language, User.created_at, User.last_seen_at, User.short_id,
         k_count.label("konspekt_count"), t_count.label("test_count"), p_count.label("presentation_count"),
     )
     if q:
@@ -91,6 +99,8 @@ async def list_users(
         query = query.where(User.is_premium.is_(True))
     if admin_only:
         query = query.where(User.role == "admin")
+    if active_7d_only:
+        query = query.where(User.last_seen_at >= datetime.now(timezone.utc) - timedelta(days=7))
     order = _USER_SORTS.get(sort, _USER_SORTS["created_desc"])(k_count, t_count, p_count)
     query = query.order_by(order).limit(min(limit, 200)).offset(max(offset, 0))
 
@@ -99,7 +109,8 @@ async def list_users(
         AdminUserOut(
             id=r.id, full_name=r.full_name, email=r.email, phone=r.phone, role=r.role, is_premium=r.is_premium,
             balance_somoni=r.balance_dirams / 100,
-            language=r.language, created_at=r.created_at, konspekt_count=r.konspekt_count, test_count=r.test_count,
+            language=r.language, created_at=r.created_at, last_seen_at=r.last_seen_at,
+            konspekt_count=r.konspekt_count, test_count=r.test_count,
             presentation_count=r.presentation_count, short_id=r.short_id,
         )
         for r in rows

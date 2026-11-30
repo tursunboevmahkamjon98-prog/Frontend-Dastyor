@@ -922,6 +922,7 @@ export interface AdminDashboardStats {
   total_tests: number;
   total_presentations: number;
   total_materials: number;
+  active_7d_users: number;
 }
 
 export interface AdminUserOut {
@@ -930,18 +931,19 @@ export interface AdminUserOut {
   email: string | null;
   phone: string | null;
   role: string;
-  
-  
-  
+
+
+
   is_premium: boolean;
-  
-  
-  
-  
-  
+
+
+
+
+
   balance_somoni: number;
   language: string;
   created_at: string;
+  last_seen_at: string | null;
   konspekt_count: number;
   test_count: number;
   presentation_count: number;
@@ -949,13 +951,14 @@ export interface AdminUserOut {
 
 export type AdminUserSort =
   | "created_desc" | "created_asc" | "balance_desc" | "balance_asc"
-  | "materials_desc" | "materials_asc" | "name_asc";
+  | "materials_desc" | "materials_asc" | "name_asc" | "last_seen_desc";
 
 export interface AdminListUsersParams {
   q?: string;
   sort?: AdminUserSort;
   premium_only?: boolean;
   admin_only?: boolean;
+  active_7d_only?: boolean;
   limit?: number;
   offset?: number;
 }
