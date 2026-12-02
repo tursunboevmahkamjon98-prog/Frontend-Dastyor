@@ -1690,19 +1690,19 @@ Return THIS exact JSON:
       "speaker_notes": "Extensive teaching notes with the actual facts/dates/names, discussion questions, and tips for the teacher. At least 3-4 sentences — this is where the detail lives, not on the slide."
     }},
     {{
-      "title": "A slide whose point IS the equation, e.g.",
+      "title": "A slide title in {lang_name} whose point is an equation",
       "kind": "formula",
       "bullet_points": ["$a^{{2}} + b^{{2}} = c^{{2}}$", "Short reading of what it says"],
       "speaker_notes": "Extensive teaching notes. At least 3-4 sentences."
     }},
     {{
-      "title": "A slide whose content is naturally a comparison, e.g.",
+      "title": "A slide title in {lang_name} whose content is naturally a comparison",
       "bullet_points": ["Short lead-in fragment"],
       "speaker_notes": "Extensive teaching notes with additional facts, discussion questions, and tips for the teacher. At least 3-4 sentences.",
       "visual": {{"type": "comparison", "data": {{"criteria": ["Criterion A", "Criterion B"], "items": [{{"name": "Option 1", "values": ["...", "..."]}}, {{"name": "Option 2", "values": ["...", "..."]}}]}}}}
     }},
     {{
-      "title": "A slide whose content is naturally numeric, e.g.",
+      "title": "A slide title in {lang_name} whose content is naturally numeric",
       "bullet_points": ["Short lead-in fragment"],
       "speaker_notes": "Extensive teaching notes with additional facts, discussion questions, and tips for the teacher. At least 3-4 sentences.",
       "visual": {{"type": "chart", "data": {{"chart_type": "bar", "categories": ["Category A", "Category B", "Category C"], "series": [{{"name": "Series label", "values": [42, 27, 15]}}]}}}}
