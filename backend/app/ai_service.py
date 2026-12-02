@@ -684,11 +684,6 @@ def _konspekt_prompt(
             '"values": ["short label strings drawn ON the figure, in the order that shape expects"], '
             '"caption": "1 sentence printed under the drawing: what it shows and what to notice"}],'
         )
-    if subject == "География":
-        optional_fields.append(
-            '  "map_locations": ["Specific, real, geocodable place name — a city, country, region, '
-            'mountain range, river, or sea, written in English so it geocodes reliably regardless of the lesson language"],'
-        )
     if subject in _CODE_SUBJECTS and code_policy == "needed":
         optional_fields.append(
             '  "code_blocks": [{"language": "python", "code": "...", "explanation": "..."}, '
@@ -794,10 +789,6 @@ def _konspekt_prompt(
         extra_rules.append(
             "- \"concept_cards\": 3-5 cards for the distinct rules/operations of the topic. \"table\" is a small "
             "correct grid (first row headers, 2-4 cols, 2-4 rows) or omitted when not tabular."
-        )
-    if subject == "География":
-        extra_rules.append(
-            "- \"map_locations\": 1-3 real places for this topic, or [] if none."
         )
     subject_visual_pool = _SUBJECT_VISUAL_PREFERENCE.get(subject)
     if subject_visual_pool:
@@ -931,11 +922,6 @@ def _lecture_prompt(
             '"table": [["col header 1", "col header 2"], ["row1val1", "row1val2"], ["row2val1", "row2val2"]], '
             '"note": "1 short sentence explaining it"}],'
         )
-    if subject == "География":
-        optional_fields.append(
-            '  "map_locations": ["Specific, real, geocodable place name — a city, country, region, '
-            'mountain range, river, or sea, written in English so it geocodes reliably regardless of the lesson language"],'
-        )
     if subject in _CODE_SUBJECTS and code_policy == "needed":
         optional_fields.append(
             '  "code_blocks": [{"language": "python", "code": "...", "explanation": "..."}, '
@@ -1002,12 +988,6 @@ def _lecture_prompt(
             "rule/law can just use \"note\" alone). Never invent incorrect logic/values in a truth table — they must "
             "be actually correct. Only return fewer cards (or an empty list) if this topic genuinely has that little "
             "tabular content to cover."
-        )
-    if subject == "География":
-        extra_rules.append(
-            "- \"map_locations\": name 1-3 REAL places (their actual, correct names — never invent a place) that a "
-            "map reader would want to see for this topic. If the topic has no specific geographic location, return "
-            "an empty list."
         )
     extra_rules.append(
         "- \"visual_blocks\": KEEP THIS SHORT — this document favors thorough TEXT explanation over graphics/"
@@ -1152,13 +1132,9 @@ RETURN THIS JSON:
 
 
 _TEST_IMAGE_RULE = (
-    "IMAGE (optional, most questions have none): add \"image_query\" (a precise 2-4 word ENGLISH "
-    "Wikimedia Commons search phrase) to a question ONLY when the question is genuinely about a picture — "
-    "\"which labelled part is the mitochondrion\", \"identify this country on the map\", \"what shape is "
-    "shown\" — never as decoration for a question answerable from its own text. Name the exact real thing "
-    "the question is about (its formula, structure, place, figure), never a metaphor from a different "
-    "field. At most 3 questions in the whole test should carry an image. Omit \"image_query\" entirely on "
-    "every other question."
+    "IMAGES: do not add an \"image_query\" field to any question — this test is text-only. If a topic would "
+    "normally need a picture to answer (e.g. \"which labelled part is the mitochondrion\"), rephrase the "
+    "question so it is answerable from its own text instead."
 )
 
 _QUESTION_TYPE_INFO = {
@@ -1799,8 +1775,7 @@ Return THIS exact JSON — exactly {day_count} entries in "topics", "day_index" 
 _VARAQ_BLOCK_SHAPES = """  {"type": "word_bank", "instructions": "Circle every word from the bank that belongs to the requested group", "word_bank": ["correct term 1", "correct term 2", "a distractor that does NOT belong", "another distractor"], "correct": ["correct term 1", "correct term 2"]},
   {"type": "cloze", "instructions": "Fill in each blank", "text": "A sentence or short passage with each blank written as ___(1)___, ___(2)___ in order", "blanks": ["answer for blank 1", "answer for blank 2"]},
   {"type": "matching", "instructions": "Match each item on the left to its pair on the right", "left": ["term/question 1", "term/question 2", "term/question 3"], "right": ["matching answer A", "matching answer B", "matching answer C"], "correct_pairs": [[0, 1], [1, 2], [2, 0]]},
-  {"type": "table_fill", "instructions": "Complete the table", "headers": ["col1", "col2", "col3"], "rows": [["given value", "", ""], ["", "given value", ""]], "answer_rows": [["given value", "computed value", "computed value"], ["computed value", "given value", "computed value"]]},
-  {"type": "picture_order", "instructions": "Write the correct order number in each circle", "items": [{"image_query": "precise 2-4 word ENGLISH Wikimedia Commons search phrase for item 1"}, {"image_query": "..."}, {"image_query": "..."}, {"image_query": "..."}], "correct_order": [3, 1, 4, 2]}"""
+  {"type": "table_fill", "instructions": "Complete the table", "headers": ["col1", "col2", "col3"], "rows": [["given value", "", ""], ["", "given value", ""]], "answer_rows": [["given value", "computed value", "computed value"], ["computed value", "given value", "computed value"]]}"""
 
 # "diagram_label" only ever uses shape "compass" — the only diagram this
 # renderer can draw. Offered unconditionally but the rule text below makes
@@ -1851,9 +1826,9 @@ knowledge of "{topic}" instead. The topic given below always wins over a mismatc
 
     code_type_available = subject in _CODE_SUBJECTS and code_policy == "needed"
     block_shapes = _VARAQ_BLOCK_SHAPES + _VARAQ_DIAGRAM_BLOCK_SHAPE + (_VARAQ_CODE_BLOCK_SHAPE if code_type_available else "")
-    type_count = "6" if code_type_available else "5"
+    type_count = "5" if code_type_available else "4"
     code_type_rule = (
-        "9. This topic genuinely requires code — use \"code_trace\" for the blocks where reading/tracing code is "
+        "10. This topic genuinely requires code — use \"code_trace\" for the blocks where reading/tracing code is "
         "the actual point (never force the other types to describe code in prose instead of showing it)."
         if code_type_available else ""
     )
@@ -1876,16 +1851,12 @@ RULES:
 5. "table_fill": "rows" is what the PUPIL sees — some cells already filled in as given information, the rest
    empty strings ""; "answer_rows" is the SAME table with every cell correctly filled in, same shape. Never leave
    "rows" with every cell empty — there must be enough given information to solve it.
-6. "picture_order": exactly 4 items, each a precise real-world photo search phrase (seasons, life-cycle stages,
-   historical events in sequence, process steps) — never use this for topics with no real sequence to order.
-   "correct_order" says what number belongs under each item AS LISTED (items are shown in a scrambled order on
-   purpose); e.g. correct_order [3,1,4,2] means the 1st listed item is actually 3rd in the true sequence.
-7. "diagram_label": ONLY use "shape": "compass", and ONLY for a topic genuinely about cardinal directions/map
+6. "diagram_label": ONLY use "shape": "compass", and ONLY for a topic genuinely about cardinal directions/map
    orientation — never for any other topic, there is no other diagram available. "labels" are the 4 correct
    answers in this fixed order: North, East, South, West.
-8. Every block needs "instructions" — one short, specific sentence (not generic "fill in the blanks").
-9. Subject style: {subject_hint}
-10. Difficulty: {level_text}
+7. Every block needs "instructions" — one short, specific sentence (not generic "fill in the blanks").
+8. Subject style: {subject_hint}
+9. Difficulty: {level_text}
 {code_type_rule}
 {(chr(10) + code_rule) if code_rule else ""}
 {(chr(10) + math_rule) if math_rule else ""}
@@ -1927,47 +1898,6 @@ def _render_varaq_diagrams(content: dict, topic: str) -> None:
             logger.info(f"Varaq diagram_label dropped (unknown shape {shape!r}) topic={topic[:50]}")
 
 
-async def _render_varaq_images(content: dict, topic: str) -> None:
-    blocks = [b for b in (content.get("blocks") or [])
-             if isinstance(b, dict) and b.get("type") == "picture_order"]
-    if not blocks:
-        return
-    from app.image_builder import fetch_lesson_images
-    for block in blocks:
-        items = [it for it in (block.get("items") or []) if isinstance(it, dict)]
-        for item in items:
-            query = str(item.get("image_query") or "").strip()
-            if not query:
-                continue
-            try:
-                found = await fetch_lesson_images([query], count=1, grade=content.get("grade"),
-                                                  language=content.get("language"),
-                                                  subject=content.get("subject"))
-                if found:
-                    path = found[0]["path"]
-                    _shrink_image_file(path, max_dim=360)
-                    item["image"] = {"path": path, "credit": found[0].get("credit", "")}
-            except Exception as e:
-                logger.warning(f"Varaq picture_order image fetch failed for topic={topic[:50]} query={query[:50]}: {e}")
-
-
-def _shrink_image_file(path: str, max_dim: int = 360) -> None:
-    """picture_order shows these at ~110pt wide; the fetched source can be
-    several megapixels, which bloated a 4-picture worksheet PDF past 10MB.
-    Downsize the saved file in place so it embeds at a sane size."""
-    try:
-        from PIL import Image as PILImage
-        full = os.path.join(os.path.dirname(__file__), "..", path.lstrip("/"))
-        with PILImage.open(full) as im:
-            if max(im.size) <= max_dim:
-                return
-            fmt = im.format or "PNG"
-            im.thumbnail((max_dim, max_dim), PILImage.LANCZOS)
-            im.save(full, fmt)
-    except Exception as e:
-        logger.warning(f"Image shrink failed for {path}: {e}")
-
-
 def _regenerate_varaq_block_prompt(topic: str, subject: str, level: str, grade: str, language: str,
                                    existing_instructions: list[str]) -> str:
     lang_name = LANGUAGE_NAMES.get(language, "English")
@@ -1977,7 +1907,7 @@ def _regenerate_varaq_block_prompt(topic: str, subject: str, level: str, grade: 
     code_rule = _code_relevance_rule(subject, code_policy)
     code_type_available = subject in _CODE_SUBJECTS and code_policy == "needed"
     block_shapes = _VARAQ_BLOCK_SHAPES + _VARAQ_DIAGRAM_BLOCK_SHAPE + (_VARAQ_CODE_BLOCK_SHAPE if code_type_available else "")
-    type_count = "6" if code_type_available else "5"
+    type_count = "5" if code_type_available else "4"
 
     return f"""Create exactly ONE new worksheet block about "{topic}" for grade {grade}, subject "{subject}".
 
@@ -2893,45 +2823,6 @@ def _render_slide_figures(content: dict, topic: str) -> None:
             slide.pop("visual", None)
 
 
-async def _render_test_images(content: dict, topic: str) -> None:
-    questions = content.get("questions") or []
-    wanted = [q for q in questions
-              if isinstance(q, dict) and str(q.get("image_query") or "").strip()][:3]
-    if not wanted:
-        return
-
-    async def _do() -> None:
-        from app.image_builder import fetch_lesson_images
-        fetched: list[tuple[dict, dict]] = []
-        for q in wanted:
-            query = str(q["image_query"]).strip()
-            found = await fetch_lesson_images([query], count=1, grade=content.get("grade"),
-                                              language=content.get("language"),
-                                              subject=content.get("subject"))
-            if found:
-                fetched.append((q, found[0]))
-        if not fetched:
-            return
-        q_of = {id(image): q for q, image in fetched}
-        context_of = lambda im: str(q_of[id(im)].get("question") or "")[:200]
-        images = await _caption_and_verify_images(
-            content, topic, [image for _, image in fetched], context_of=context_of)
-        kept_ids = {id(im) for im in images}
-        for q, image in fetched:
-            if id(image) not in kept_ids:
-                continue
-            q["image"] = {
-                "path": image["path"],
-                "caption": image.get("caption", ""),
-                "credit": image.get("credit", ""),
-                "source": image.get("source", ""),
-            }
-
-    try:
-        await asyncio.wait_for(_do(), timeout=15.0)
-    except Exception as e:
-        logger.warning(f"Test image fetch failed for topic={topic[:50]}: {e}")
-
 
 def _copy_textbook_image_to_uploads(source_path: str) -> str | None:
     import shutil
@@ -3677,22 +3568,15 @@ CRITICAL RULES:
         if variant:
             content["variant"] = variant
 
-    if material_type in ("konspekt", "lektsiya") and subject == "География" and content.get("map_locations"):
-        try:
-            from app.map_builder import build_geography_map
-            map_path = await build_geography_map(content["map_locations"])
-            if map_path:
-                content["map_image"] = map_path
-        except Exception as e:
-            logger.warning(f"Map generation failed for topic={topic[:50]}: {e}")
-
     if material_type in ("konspekt", "lektsiya"):
         _validate_code_blocks(content, topic)
         _typeset_math_content(content, topic)
         _render_timeline_images(content, topic)
         _render_subject_figures(content, topic)
         # No pictures in a konspekt or a lecture (see konspekt_design /
-        # lecture_design), so nothing is fetched from Commons or Wikipedia.
+        # lecture_design), so nothing is fetched from Commons, Wikipedia, or
+        # a geography map builder — the prompt above no longer asks for
+        # "map_locations" either.
 
     if material_type == "prezentatsiya":
         _drop_bullets_duplicating_visual(content, topic)
@@ -3705,7 +3589,8 @@ CRITICAL RULES:
     if material_type == "test":
         _validate_test_quality(content, topic, question_count or 10)
         _typeset_math_content(content, topic)
-        await _render_test_images(content, topic)
+        # No fetched photos on test questions (see _TEST_IMAGE_RULE above,
+        # which tells the model not to ask for one either).
 
     if material_type == "amaliy":
         _validate_practical_quality(content, topic)
@@ -3718,7 +3603,6 @@ CRITICAL RULES:
         _validate_varaq_quality(content, topic)
         _typeset_math_content(content, topic)
         _render_varaq_diagrams(content, topic)
-        await _render_varaq_images(content, topic)
 
 
     return content
@@ -4313,14 +4197,6 @@ async def generate_konspekt_stream(
             content["variant"] = variant
         content["level"] = level
         content["template"] = template
-        if subject == "География" and content.get("map_locations"):
-            try:
-                from app.map_builder import build_geography_map
-                map_path = await build_geography_map(content["map_locations"])
-                if map_path:
-                    content["map_image"] = map_path
-            except Exception as e:
-                logger.warning(f"Map generation failed for topic={topic[:50]}: {e}")
         _validate_code_blocks(content, topic)
         _typeset_math_content(content, topic)
         _render_timeline_images(content, topic)
