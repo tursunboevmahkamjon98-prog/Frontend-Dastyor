@@ -4,7 +4,7 @@ import { MESSAGES, MessageKey, Locale } from "./messages";
 // and by plain modules such as api.ts that cannot call hooks.
 
 export const LOCALE_STORAGE_KEY = "dastyor_web_locale";
-export const DEFAULT_LOCALE: Locale = "ru";
+export const DEFAULT_LOCALE: Locale = "tg";
 
 // Fallback when localStorage is unavailable (private mode, blocked storage).
 let memoryLocale: Locale = DEFAULT_LOCALE;
