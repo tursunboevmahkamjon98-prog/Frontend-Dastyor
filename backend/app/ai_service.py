@@ -890,7 +890,7 @@ RETURN THIS JSON:
   "duration": "45 minutes",
   "competencies": ["Short skill phrase", "...", "..."],
   "objectives": ["Short goal phrase", "...", "..."],
-  "key_concepts": ["Term: explanation. For example, ...", "...", "...", "..."],
+  "key_concepts": ["Term: explanation, ending with one concrete example (written in {lang_name}, never in English)", "...", "...", "..."],
   "real_life_examples": {real_life_examples_shape},
   "lesson_stages": [{{"minutes": 5, "stage": "1-3 words", "activity": "one short sentence"}}, {{"minutes": 15, "stage": "...", "activity": "..."}}],
   "tools": ["Tool: how used", "..."],
