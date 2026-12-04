@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
-import { Home, Layers, PlusCircle, User, WifiOff, BookOpen, Wallet, LogOut, Gamepad2 } from "lucide-react";
+import { Home, Layers, PlusCircle, User, WifiOff, BookOpen, Wallet, LogOut, Gamepad2, Smartphone, Download } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { useOnlineStatus } from "@/lib/use-online-status";
 import { markBackNavigationListener } from "@/lib/back-navigation";
@@ -80,7 +80,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       )}
 
       {}
-      <aside className="fixed inset-y-0 left-0 z-20 hidden w-64 flex-col border-r border-border-light bg-white lg:flex">
+      <aside className="fixed inset-y-0 left-0 z-20 hidden w-64 flex-col overflow-y-auto border-r border-border-light bg-white lg:flex">
         <Link href="/dashboard" className="flex items-center gap-2.5 px-5 py-6">
           {}
           <img src="/brand/rahnamo-mark-tight.png" alt="" className="h-9 w-auto" />
@@ -96,7 +96,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           {t(CREATE_ITEM.labelKey)}
         </Link>
 
-        <nav className="flex flex-1 flex-col gap-1 px-3">
+        <nav className="flex flex-1 shrink-0 flex-col gap-1 px-3">
           {SIDEBAR_ITEMS.map(({ href, labelKey, icon: Icon, exact, external }) => {
             const active = !external && isActive(pathname, href, exact);
             const className = `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition ${
@@ -113,9 +113,26 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           })}
         </nav>
 
+        {/* Android app download, same file as the landing hero button
+            (public/rahnamo.apk). */}
+        <a
+          href="/rahnamo.apk"
+          download
+          className="group mx-3 mt-3 mb-3 flex shrink-0 items-center gap-3 overflow-hidden rounded-xl bg-text-primary p-3 shadow-[0_3px_0_0_rgba(0,0,0,0.35)] transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_4px_0_0_rgba(0,0,0,0.35),0_10px_20px_-8px_rgba(41,19,21,0.45)]"
+        >
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/25 transition group-hover:scale-110">
+            <Smartphone className="h-4 w-4 text-primary-light" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[11px] text-white/60">{t("landing.hero.apkTitle")}</span>
+            <span className="block truncate text-sm font-bold text-white">rahnamo.apk</span>
+          </span>
+          <Download className="h-4 w-4 shrink-0 text-white/70 transition group-hover:translate-y-0.5" />
+        </a>
+
         {}
         <BillingLink
-          className="group mx-3 mb-3 flex items-center gap-3 rounded-xl border border-border-light bg-white p-3 shadow-[0_2px_0_0_var(--color-border-light)] transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_3px_0_0_var(--color-border-light),0_8px_16px_-8px_rgba(220,38,38,0.15)]"
+          className="group mx-3 mb-3 flex shrink-0 items-center gap-3 rounded-xl border border-border-light bg-white p-3 shadow-[0_2px_0_0_var(--color-border-light)] transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_3px_0_0_var(--color-border-light),0_8px_16px_-8px_rgba(220,38,38,0.15)]"
         >
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-primary shadow-[inset_0_-2px_3px_rgba(0,0,0,0.06),inset_0_1px_1px_rgba(255,255,255,0.8)] transition group-hover:scale-110">
             <Wallet className="h-4 w-4" />
@@ -134,7 +151,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         {}
         <Link
           href="/dashboard/profile"
-          className="m-3 flex items-center gap-3 rounded-xl px-3 py-3 transition hover:bg-surface-muted"
+          className="m-3 flex shrink-0 items-center gap-3 rounded-xl px-3 py-3 transition hover:bg-surface-muted"
         >
           {avatar ? (
             
@@ -156,7 +173,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             logout();
             router.replace("/login");
           }}
-          className="mx-3 mb-3 flex items-center gap-3 rounded-xl border border-border-light bg-white px-3 py-2.5 text-sm font-semibold text-text-secondary transition hover:border-primary/20 hover:bg-primary-50 hover:text-primary"
+          className="mx-3 mb-3 flex shrink-0 items-center gap-3 rounded-xl border border-border-light bg-white px-3 py-2.5 text-sm font-semibold text-text-secondary transition hover:border-primary/20 hover:bg-primary-50 hover:text-primary"
         >
           <LogOut className="h-5 w-5 shrink-0" />
           {t("profile.logout")}

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { Sparkles, ArrowRight, Star } from "lucide-react";
+import { Sparkles, ArrowRight, Star, Smartphone, Download } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { SUBJECTS, LANGUAGES } from "@/lib/material-types";
 import TeacherStage from "./TeacherStage";
@@ -100,6 +100,16 @@ export default function Hero() {
               {t("landing.hero.ctaSecondary")}
             </Link>
           </div>
+
+          <a
+            href="/rahnamo.apk"
+            download
+            className="group mt-4 inline-flex items-center gap-2 self-center text-sm font-medium text-white/80 transition hover:text-white lg:self-start"
+          >
+            <Smartphone className="h-4 w-4" />
+            {t("landing.hero.apkTitle")}
+            <Download className="h-3.5 w-3.5 transition group-hover:translate-y-0.5" />
+          </a>
 
           {/* Inline stats — a slim row of numbers, not boxed cards, so the
               hero reads as one composition instead of hero + a stats
