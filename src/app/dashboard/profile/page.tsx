@@ -11,6 +11,7 @@ import { useT, useLocale } from "@/lib/i18n";
 import { localeFromAccountLanguage } from "@/lib/messages";
 import BillingLink from "@/components/BillingLink";
 import { isStrongPassword, MIN_PASSWORD_LENGTH } from "@/lib/password";
+import SnowCorner from "@/components/winter/SnowCorner";
 
 const FIELD =
   "w-full rounded-xl border border-border bg-white px-4 py-2.5 text-sm text-text-primary shadow-[inset_0_2px_3px_rgba(0,0,0,0.04)] outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/10";
@@ -38,8 +39,9 @@ export default function ProfilePage() {
 
       {}
       <BillingLink
-        className="group mb-6 flex items-center gap-4 rounded-2xl border border-border-light bg-white p-4 shadow-[0_3px_0_0_var(--color-border-light),0_14px_28px_-12px_rgba(220,38,38,0.1)] transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_4px_0_0_var(--color-border-light),0_18px_32px_-12px_rgba(220,38,38,0.16)]"
+        className="group relative mb-6 flex items-center gap-4 rounded-2xl border border-border-light bg-white p-4 shadow-[0_3px_0_0_var(--color-border-light),0_14px_28px_-12px_rgba(220,38,38,0.1)] transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_4px_0_0_var(--color-border-light),0_18px_32px_-12px_rgba(220,38,38,0.16)]"
       >
+        <SnowCorner className="pointer-events-none absolute -top-2.5 -left-1 h-6 w-11" />
         <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary-50 shadow-[inset_0_-2px_3px_rgba(0,0,0,0.06),inset_0_1px_1px_rgba(255,255,255,0.8)] transition group-hover:scale-110">
           <Wallet className="h-5 w-5 text-primary" />
         </div>
@@ -55,7 +57,8 @@ export default function ProfilePage() {
         </span>
       </BillingLink>
 
-      <div className="mb-6 divide-y divide-border-light overflow-hidden rounded-2xl border border-border-light bg-white shadow-[0_3px_0_0_var(--color-border-light),0_14px_28px_-12px_rgba(0,0,0,0.06)]">
+      <div className="relative mb-6 divide-y divide-border-light overflow-hidden rounded-2xl border border-border-light bg-white shadow-[0_3px_0_0_var(--color-border-light),0_14px_28px_-12px_rgba(0,0,0,0.06)]">
+        <SnowCorner className="pointer-events-none absolute top-0 left-2 z-10 h-5 w-9" />
         <MenuRow icon={Lock} label={t("profile.password")} onClick={() => setOpenModal("password")} />
         <MenuRow icon={Languages} label={t("profile.language")} value={user.language} onClick={() => setOpenModal("language")} />
       </div>
@@ -64,8 +67,9 @@ export default function ProfilePage() {
       {user.role === "admin" && (
         <Link
           href="/admin"
-          className="mb-6 flex w-full items-center gap-3 rounded-2xl border border-primary/20 bg-primary-50 p-4 shadow-[0_3px_0_0_rgba(220,38,38,0.15)] transition-all duration-150 hover:-translate-y-0.5"
+          className="relative mb-6 flex w-full items-center gap-3 rounded-2xl border border-primary/20 bg-primary-50 p-4 shadow-[0_3px_0_0_rgba(220,38,38,0.15)] transition-all duration-150 hover:-translate-y-0.5"
         >
+          <SnowCorner className="pointer-events-none absolute -top-2 -left-1 h-5 w-9" />
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-b from-primary-light to-primary text-white shadow-[0_2px_0_0_var(--color-primary-dark)]">
             <ShieldCheck className="h-4 w-4" />
           </div>
@@ -79,8 +83,9 @@ export default function ProfilePage() {
           logout();
           router.push("/login");
         }}
-        className="flex w-full items-center justify-center gap-2 rounded-xl border border-primary/25 bg-white py-3 text-sm font-semibold text-primary shadow-[0_3px_0_0_var(--color-primary-50)] transition-all duration-150 hover:-translate-y-0.5 hover:bg-primary-50"
+        className="relative flex w-full items-center justify-center gap-2 rounded-xl border border-primary/25 bg-white py-3 text-sm font-semibold text-primary shadow-[0_3px_0_0_var(--color-primary-50)] transition-all duration-150 hover:-translate-y-0.5 hover:bg-primary-50"
       >
+        <SnowCorner className="pointer-events-none absolute -top-2 -left-1 h-5 w-9" />
         <LogOut className="h-4 w-4" />
         {t("profile.logout")}
       </button>
@@ -157,6 +162,7 @@ function AvatarUploader({
   return (
     <div className="flex flex-col items-center">
       <div className="relative h-24 w-24">
+        <SnowCorner className="pointer-events-none absolute -top-1.5 left-1 z-10 h-5 w-9" />
         <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-full bg-primary-50 text-2xl font-bold text-primary-dark shadow-[0_3px_0_0_var(--color-border-light),0_14px_28px_-12px_rgba(220,38,38,0.2)]">
           {src ? (
             

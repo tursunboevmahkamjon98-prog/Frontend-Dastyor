@@ -7,6 +7,7 @@ import {
   materialsApi, downloadAllZip, ApiError, type GenerateAllResult, type MaterialType,
 } from "@/lib/api";
 import { bookApi, type BookLibraryItem, type BookSource, type BookTopicsStatus } from "@/lib/book-api";
+import { useAuth } from "@/lib/auth-context";
 import { useT } from "@/lib/i18n";
 import CreationAssistant from "@/components/dashboard/CreationAssistant";
 import LessonDesignPanel, {
@@ -14,6 +15,8 @@ import LessonDesignPanel, {
 } from "@/components/dashboard/LessonDesignPanel";
 import { lessonFrameworkFor } from "@/lib/lesson-frameworks";
 import { consumeWasBackNavigation } from "@/lib/back-navigation";
+import SnowEdge from "@/components/winter/SnowEdge";
+import SnowCorner from "@/components/winter/SnowCorner";
 import {
   MATERIAL_TYPE_CONFIG, MATERIAL_TYPE_LABEL_KEY, LANGUAGES, LANGUAGE_LABEL_KEYS, LEVELS, CLASSES, SUBJECTS,
   SUBJECT_LABEL_KEYS, TEST_TYPES, TEST_TYPE_LABEL_KEYS,
@@ -75,6 +78,7 @@ export default function CreatePage() {
   const t = useT();
   const router = useRouter();
   const params = useSearchParams();
+  const { user } = useAuth();
 
   const persisted = useState(loadPersistedResult)[0];
   const generationRef = useRef<AbortController | null>(null);
@@ -82,6 +86,14 @@ export default function CreatePage() {
   const [grade, setGrade] = useState(CLASSES[6]);
   const [subject, setSubject] = useState(SUBJECTS[0]);
   const [language, setLanguage] = useState(LANGUAGES[0]);
+  const appliedAccountLanguage = useRef(false);
+  useEffect(() => {
+    if (appliedAccountLanguage.current) return;
+    if (user?.language && (LANGUAGES as string[]).includes(user.language)) {
+      setLanguage(user.language);
+      appliedAccountLanguage.current = true;
+    }
+  }, [user?.language]);
   
   
   
@@ -677,6 +689,7 @@ export default function CreatePage() {
           className="pointer-events-none absolute -right-14 -top-14 h-48 w-48 rounded-full bg-primary/[0.08] blur-3xl"
           aria-hidden
         />
+        <SnowEdge className="pointer-events-none absolute inset-x-0 top-0 h-5 w-full" />
         <h1 className="relative text-2xl font-bold text-text-primary">{t("create.title")}</h1>
         <p className="relative mt-1 text-sm text-text-secondary">{t("create.prompt")}</p>
       </div>
@@ -871,6 +884,7 @@ export default function CreatePage() {
                   : `border-border-light ${CARD_BG[type]} shadow-[0_2px_0_0_var(--color-border-light)] hover:-translate-y-0.5 hover:border-border hover:shadow-[0_3px_0_0_var(--color-border-light),0_10px_20px_-10px_rgba(0,0,0,0.1)]`
               }`}
             >
+              <SnowCorner className="pointer-events-none absolute -top-2 -left-1 h-5 w-9" />
               <span className={`flex h-12 w-12 items-center justify-center rounded-xl ${cfg.bg} shadow-[inset_0_-2px_3px_rgba(0,0,0,0.08),inset_0_1px_1px_rgba(255,255,255,0.85)]`}>
                 <Icon className={`h-6 w-6 ${cfg.color}`} />
               </span>
@@ -993,8 +1007,9 @@ export default function CreatePage() {
       {!clarifyQuestion && <button
         onClick={submit}
         disabled={!topic.trim() || selected.length === 0 || !librarySource || librarySelecting}
-        className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-primary-light to-primary py-3.5 text-sm font-semibold text-white shadow-[0_4px_0_0_var(--color-primary-dark),0_12px_24px_-6px_rgba(220,38,38,0.4)] transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_5px_0_0_var(--color-primary-dark),0_16px_28px_-6px_rgba(220,38,38,0.45)] active:translate-y-0.5 active:shadow-[0_1px_0_0_var(--color-primary-dark)] disabled:pointer-events-none disabled:opacity-50"
+        className="relative mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-primary-light to-primary py-3.5 text-sm font-semibold text-white shadow-[0_4px_0_0_var(--color-primary-dark),0_12px_24px_-6px_rgba(220,38,38,0.4)] transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_5px_0_0_var(--color-primary-dark),0_16px_28px_-6px_rgba(220,38,38,0.45)] active:translate-y-0.5 active:shadow-[0_1px_0_0_var(--color-primary-dark)] disabled:pointer-events-none disabled:opacity-50"
       >
+        <SnowCorner className="pointer-events-none absolute -top-2.5 -left-1 h-6 w-11" />
         <Sparkles className="h-4 w-4" />
         {selected.length === 1
           ? `${t("create.submit")} ${t(MATERIAL_TYPE_LABEL_KEY[selected[0]]).toLowerCase()}`

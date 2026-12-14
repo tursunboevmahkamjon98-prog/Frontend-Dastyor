@@ -6,6 +6,8 @@ import LocaleSwitcher from "@/components/LocaleSwitcher";
 import { useT } from "@/lib/i18n";
 import { useAuth } from "@/lib/auth-context";
 import { NAV_LINKS } from "./constants";
+import SnowEdge from "@/components/winter/SnowEdge";
+import SnowCorner from "@/components/winter/SnowCorner";
 
 export default function Header() {
   const t = useT();
@@ -13,9 +15,10 @@ export default function Header() {
 
   return (
     <header className="sticky top-0 z-30 border-b border-border-light/60 bg-background/75 backdrop-blur-xl">
+      <SnowEdge icicles className="pointer-events-none absolute inset-x-0 top-full z-10 h-20 w-full" />
       <div className="mx-auto grid w-full max-w-[1600px] grid-cols-[1fr_auto] items-center gap-3 px-4 py-3 sm:px-6 md:grid-cols-[auto_1fr] md:gap-x-6 xl:grid-cols-[1fr_auto_1fr] xl:gap-4">
         <Link href="/" className="flex min-w-0 items-center gap-2.5 justify-self-start" aria-label="Rahnamo">
-          <img src="/brand/rahnamo-mark-tight.png" alt="" className="h-10 w-auto shrink-0" />
+          <img src="/brand/rahnamo-mark-tight.png" alt="" className="h-14 w-auto shrink-0" />
           <span className="truncate text-lg font-bold text-text-primary">Rahnamo</span>
         </Link>
         <nav className="col-span-2 row-start-2 hidden w-full items-center justify-center gap-0.5 rounded-full border border-white/90 bg-white/55 p-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_8px_24px_-16px_rgba(41,19,21,0.28)] backdrop-blur-xl md:flex xl:col-span-1 xl:row-start-auto xl:w-auto" aria-label={t("landing.nav.home")}>
@@ -40,7 +43,8 @@ export default function Header() {
           <LocaleSwitcher />
           {!loading && (
             user ? (
-              <Link href="/dashboard" className="group flex items-center gap-2 whitespace-nowrap rounded-full bg-gradient-to-b from-primary-light to-primary px-4 py-2.5 text-sm font-semibold text-white shadow-[0_3px_0_0_var(--color-primary-dark)] transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_4px_0_0_var(--color-primary-dark)] active:translate-y-px active:shadow-[0_1px_0_0_var(--color-primary-dark)] sm:px-5">
+              <Link href="/dashboard" className="group relative flex items-center gap-2 whitespace-nowrap rounded-full bg-gradient-to-b from-primary-light to-primary px-4 py-2.5 text-sm font-semibold text-white shadow-[0_3px_0_0_var(--color-primary-dark)] transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_4px_0_0_var(--color-primary-dark)] active:translate-y-px active:shadow-[0_1px_0_0_var(--color-primary-dark)] sm:px-5">
+                <SnowCorner className="pointer-events-none absolute -top-2.5 -left-1 h-6 w-11" />
                 {t("landing.nav.dashboard")}
                 <ArrowUpRight className="h-4 w-4 transition group-hover:translate-x-0.5" />
               </Link>
@@ -52,7 +56,8 @@ export default function Header() {
                     <ArrowUpRight className="h-4 w-4" />
                   </span>
                 </Link>
-                <Link href="/register" className="whitespace-nowrap rounded-full bg-gradient-to-b from-primary-light to-primary px-4 py-2.5 text-sm font-semibold text-white shadow-[0_3px_0_0_var(--color-primary-dark)] transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_4px_0_0_var(--color-primary-dark)] active:translate-y-px active:shadow-[0_1px_0_0_var(--color-primary-dark)] sm:px-5">
+                <Link href="/register" className="relative whitespace-nowrap rounded-full bg-gradient-to-b from-primary-light to-primary px-4 py-2.5 text-sm font-semibold text-white shadow-[0_3px_0_0_var(--color-primary-dark)] transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_4px_0_0_var(--color-primary-dark)] active:translate-y-px active:shadow-[0_1px_0_0_var(--color-primary-dark)] sm:px-5">
+                  <SnowCorner className="pointer-events-none absolute -top-2.5 -left-1 h-6 w-11" />
                   {t("landing.start")}
                 </Link>
               </>

@@ -11,6 +11,7 @@ import { API_ORIGIN } from "@/lib/api";
 import { useT, useAccountLocale } from "@/lib/i18n";
 import type { MessageKey } from "@/lib/messages";
 import BillingLink from "@/components/BillingLink";
+import SnowCorner from "@/components/winter/SnowCorner";
 
 type NavItem = { href: string; labelKey: MessageKey; icon: typeof Home; exact?: boolean; external?: boolean };
 
@@ -83,15 +84,16 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       <aside className="fixed inset-y-0 left-0 z-20 hidden w-64 flex-col overflow-y-auto border-r border-border-light bg-white lg:flex">
         <Link href="/dashboard" className="flex items-center gap-2.5 px-5 py-6">
           {}
-          <img src="/brand/rahnamo-mark-tight.png" alt="" className="h-9 w-auto" />
+          <img src="/brand/rahnamo-mark-tight.png" alt="" className="h-12 w-auto" />
           <span className="text-lg font-bold text-text-primary">Rahnamo</span>
         </Link>
 
         {}
         <Link
           href={CREATE_ITEM.href}
-          className="mx-3 mb-4 flex items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-primary-light to-primary px-3 py-2.5 text-sm font-semibold text-white shadow-[0_3px_0_0_var(--color-primary-dark)] transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_4px_0_0_var(--color-primary-dark)] active:translate-y-px active:shadow-[0_1px_0_0_var(--color-primary-dark)]"
+          className="relative mx-3 mb-4 flex items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-primary-light to-primary px-3 py-2.5 text-sm font-semibold text-white shadow-[0_3px_0_0_var(--color-primary-dark)] transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_4px_0_0_var(--color-primary-dark)] active:translate-y-px active:shadow-[0_1px_0_0_var(--color-primary-dark)]"
         >
+          <SnowCorner className="pointer-events-none absolute -top-2.5 -left-1 h-6 w-11" />
           <CREATE_ITEM.icon className="h-4.5 w-4.5 shrink-0" strokeWidth={2.5} />
           {t(CREATE_ITEM.labelKey)}
         </Link>

@@ -7,6 +7,7 @@ import "./globals.css";
 import "katex/dist/katex.min.css";
 import { AuthProvider } from "@/lib/auth-context";
 import { LocaleProvider } from "@/lib/i18n";
+import WinterDecorations from "@/components/WinterDecorations";
 
 /* Self-hosted via the `geist` npm package (next/font/local under the hood)
  * instead of next/font/google — the Google Fonts CDN fetch that API needs
@@ -54,6 +55,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="min-h-full flex flex-col">
         {}
+        <WinterDecorations />
         <LocaleProvider>
           <AuthProvider>{children}</AuthProvider>
         </LocaleProvider>

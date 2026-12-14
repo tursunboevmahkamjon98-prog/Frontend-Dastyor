@@ -6,6 +6,7 @@ import { Search, Star, Trash2, Undo2, CheckSquare, Square, X, Copy, Loader2, Dow
 import { materialsApi, downloadMaterial, MaterialOut, MaterialType } from "@/lib/api";
 import { MATERIAL_TYPE_CONFIG, LIBRARY_TYPES, MATERIAL_TYPE_LABEL_KEY } from "@/lib/material-types";
 import { useT } from "@/lib/i18n";
+import SnowCorner from "@/components/winter/SnowCorner";
 
 type Item = MaterialOut & { type: MaterialType };
 type Tab = "all" | MaterialType;
@@ -329,12 +330,13 @@ export default function MaterialsPage() {
             return (
               <div
                 key={key}
-                className={`flex items-center gap-3 rounded-2xl border p-3.5 transition-all duration-150 ${
+                className={`relative flex items-center gap-3 rounded-2xl border p-3.5 transition-all duration-150 ${
                   selectMode && selected
                     ? "border-primary bg-primary-50"
                     : "border-border-light bg-white shadow-[0_2px_0_0_var(--color-border-light)] hover:-translate-y-0.5 hover:border-primary/20 hover:shadow-[0_3px_0_0_var(--color-primary-50),0_10px_20px_-10px_rgba(220,38,38,0.15)]"
                 }`}
               >
+                <SnowCorner className="pointer-events-none absolute -top-2 -left-1 h-5 w-9" />
                 {selectMode ? (
                   <button onClick={() => toggleSelected(item)} className="flex flex-1 items-center gap-3 min-w-0 text-left">
                     {selected ? (
@@ -375,8 +377,9 @@ export default function MaterialsPage() {
                       onClick={() => download(item)}
                       disabled={downloadingKey === key}
                       title={t("materials.download")}
-                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-b from-primary-light to-primary text-white shadow-[0_2px_0_0_var(--color-primary-dark)] transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_3px_0_0_var(--color-primary-dark)] active:translate-y-px active:shadow-[0_1px_0_0_var(--color-primary-dark)] disabled:pointer-events-none disabled:opacity-60"
+                      className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-b from-primary-light to-primary text-white shadow-[0_2px_0_0_var(--color-primary-dark)] transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_3px_0_0_var(--color-primary-dark)] active:translate-y-px active:shadow-[0_1px_0_0_var(--color-primary-dark)] disabled:pointer-events-none disabled:opacity-60"
                     >
+                      <SnowCorner className="pointer-events-none absolute -top-1.5 -left-0.5 h-4 w-7" />
                       {downloadingKey === key ? (
                         <Loader2 className="h-4 w-4 animate-spin" />
                       ) : (

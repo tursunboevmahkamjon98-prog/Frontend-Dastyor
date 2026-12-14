@@ -3,6 +3,7 @@
 import Link from "next/link";
 import AuthTabletPreview from "./AuthTabletPreview";
 import LocaleSwitcher from "./LocaleSwitcher";
+import PineBranch from "@/components/winter/PineBranch";
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -19,10 +20,11 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           style={{ animation: "landing-blob-drift 22s ease-in-out infinite", animationDelay: "-8s" }}
           aria-hidden
         />
+        <PineBranch className="pointer-events-none absolute bottom-6 left-6 z-0 h-20 w-auto opacity-80" />
 
-        <Link href="/" className="relative z-10 flex items-center gap-2.5">
+        <Link href="/" className="relative z-10 flex items-center gap-2.5 pb-2">
           {}
-          <img src="/brand/rahnamo-mark-tight.png" alt="" className="h-10 w-auto" />
+          <img src="/brand/rahnamo-mark-tight.png" alt="" className="h-14 w-auto" />
           <span className="text-lg font-bold text-text-primary">Rahnamo</span>
         </Link>
 

@@ -7,6 +7,7 @@ import { useAuth, ApiError } from "@/lib/auth-context";
 import { authApi } from "@/lib/api";
 import AuthLayout from "@/components/AuthLayout";
 import { useT } from "@/lib/i18n";
+import SnowCorner from "@/components/winter/SnowCorner";
 import GoogleSignInButton from "@/components/GoogleSignInButton";
 import PhoneInput from "@/components/PhoneInput";
 import { isStrongPassword, MIN_PASSWORD_LENGTH } from "@/lib/password";
@@ -88,13 +89,13 @@ export default function RegisterPage() {
   const inputClass =
     "w-full rounded-xl border border-border bg-white px-4 py-2.5 text-sm text-text-primary shadow-[inset_0_2px_3px_rgba(0,0,0,0.04)] outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/10";
   const buttonClass =
-    "w-full rounded-xl bg-gradient-to-b from-primary-light to-primary py-2.5 text-sm font-semibold text-white shadow-[0_4px_0_0_var(--color-primary-dark),0_10px_20px_-6px_rgba(220,38,38,0.4)] transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_5px_0_0_var(--color-primary-dark),0_12px_24px_-6px_rgba(220,38,38,0.45)] active:translate-y-0.5 active:shadow-[0_1px_0_0_var(--color-primary-dark)] disabled:pointer-events-none disabled:opacity-60 disabled:hover:translate-y-0";
+    "relative w-full rounded-xl bg-gradient-to-b from-primary-light to-primary py-2.5 text-sm font-semibold text-white shadow-[0_4px_0_0_var(--color-primary-dark),0_10px_20px_-6px_rgba(220,38,38,0.4)] transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_5px_0_0_var(--color-primary-dark),0_12px_24px_-6px_rgba(220,38,38,0.45)] active:translate-y-0.5 active:shadow-[0_1px_0_0_var(--color-primary-dark)] disabled:pointer-events-none disabled:opacity-60 disabled:hover:translate-y-0";
 
   return (
     <AuthLayout>
       <div className="mb-8 lg:text-left">
         {}
-        <img src="/brand/rahnamo-mark-tight.png" alt="" className="mb-4 h-12 w-auto lg:hidden" />
+        <img src="/brand/rahnamo-mark-tight.png" alt="" className="mb-4 h-16 w-auto lg:hidden" />
         <h1 className="text-2xl font-bold text-text-primary sm:text-3xl">
           {step === "form" ? t("register.title") : t("register.otpTitle")}
         </h1>
@@ -146,6 +147,7 @@ export default function RegisterPage() {
                 disabled={submitting || digits.length !== 9}
                 className={buttonClass}
               >
+                <SnowCorner className="pointer-events-none absolute -top-2.5 -left-1 h-6 w-11" />
                 {submitting ? t("forgot.sending") : t("forgot.send")}
               </button>
             </form>
@@ -172,6 +174,7 @@ export default function RegisterPage() {
               disabled={submitting || code.length !== 6}
               className={buttonClass}
             >
+              <SnowCorner className="pointer-events-none absolute -top-2.5 -left-1 h-6 w-11" />
               {submitting ? t("register.submitting") : t("register.submit")}
             </button>
 

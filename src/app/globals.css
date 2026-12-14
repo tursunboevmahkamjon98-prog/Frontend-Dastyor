@@ -221,6 +221,45 @@ body {
 }
 
 /* ---------------------------------------------------------------------------
+ * Winter / New Year seasonal decoration layer (components/WinterDecorations
+ * + components/winter/*). Purely additive over the existing design: every
+ * rule here is either a fixed/absolute overlay with pointer-events:none, or
+ * a ::before/::after pseudo-element, so none of it touches real layout.
+ * Named keyframes so every flake/icicle/branch shares one definition
+ * instead of each instance carrying its own <style> block.
+ * ------------------------------------------------------------------------- */
+@keyframes snowfall-drift {
+  0% { transform: translate(0, -10vh) rotate(0deg); }
+  50% { transform: translate(var(--snow-drift, 20px), 50vh) rotate(180deg); }
+  100% { transform: translate(0, 110vh) rotate(360deg); }
+}
+/* Independent gentle sideways sway layered on the same flake (nested
+ * element, so its transform composes with the parent's snowfall-drift
+ * instead of overriding it) — reads as a soft gust pushing the flake
+ * rather than a perfectly straight fall. */
+@keyframes winter-gust {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(7px); }
+  60% { transform: translateX(-5px); }
+  85% { transform: translateX(4px); }
+}
+/* Slow, near-static drift for the ambient ice-particle layer — much
+ * subtler than the snowflakes, reads as atmosphere rather than snowfall. */
+@keyframes winter-particle-drift {
+  0%, 100% { transform: translate(0, 0); opacity: var(--particle-op, 0.35); }
+  50% { transform: translate(var(--particle-x, 10px), var(--particle-y, -14px)); opacity: 0; }
+}
+@keyframes winter-sway {
+  0%, 100% { transform: rotate(-14deg); }
+  50% { transform: rotate(-6deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .winter-motion, .winter-motion *, .winter-anim {
+    animation: none !important;
+  }
+}
+
+/* ---------------------------------------------------------------------------
  * Game engine (components/game/*) — the full-screen "Igra" material player.
  * Kept in its own section since these keyframes are reused across the start/
  * solo/duel/result screens rather than any single component owning them.

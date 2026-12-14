@@ -7,6 +7,7 @@ import { materialsApi, billingApi, DashboardStats, SearchResultItem, PromoBanner
 import { MATERIAL_TYPE_CONFIG, LIBRARY_TYPES, CREATABLE_TYPES, MATERIAL_TYPE_LABEL_KEY } from "@/lib/material-types";
 import { useT } from "@/lib/i18n";
 import Reveal from "@/components/Reveal";
+import SnowCorner from "@/components/winter/SnowCorner";
 
 const STAT_KEYS: Record<(typeof LIBRARY_TYPES)[number], keyof DashboardStats> = {
   konspekt: "konspekt_count",
@@ -62,8 +63,9 @@ export default function DashboardHome() {
               <Link
                 key={type}
                 href={`/dashboard/create?type=${type}`}
-                className="group rounded-2xl border border-border-light bg-white p-4 shadow-[0_3px_0_0_var(--color-border-light),0_12px_24px_-10px_rgba(0,0,0,0.06)] transition hover:-translate-y-1 hover:border-primary/25 hover:shadow-[0_4px_0_0_var(--color-primary-50),0_16px_28px_-10px_rgba(220,38,38,0.18)]"
+                className="group relative rounded-2xl border border-border-light bg-white p-4 shadow-[0_3px_0_0_var(--color-border-light),0_12px_24px_-10px_rgba(0,0,0,0.06)] transition hover:-translate-y-1 hover:border-primary/25 hover:shadow-[0_4px_0_0_var(--color-primary-50),0_16px_28px_-10px_rgba(220,38,38,0.18)]"
               >
+                <SnowCorner className="pointer-events-none absolute -top-2 -left-1 h-5 w-9" />
                 <div className={`mb-3 flex h-10 w-10 items-center justify-center rounded-xl ${bg} shadow-[inset_0_-2px_3px_rgba(0,0,0,0.08),inset_0_1px_1px_rgba(255,255,255,0.8)] transition group-hover:scale-110`}>
                   <Icon className={`h-5 w-5 ${color}`} />
                 </div>
@@ -73,8 +75,9 @@ export default function DashboardHome() {
           })}
           <a
             href="https://zehn.rahnamo.tj/"
-            className="group rounded-2xl border border-border-light bg-white p-4 shadow-[0_3px_0_0_var(--color-border-light),0_12px_24px_-10px_rgba(0,0,0,0.06)] transition hover:-translate-y-1 hover:border-primary/25 hover:shadow-[0_4px_0_0_var(--color-primary-50),0_16px_28px_-10px_rgba(220,38,38,0.18)]"
+            className="group relative rounded-2xl border border-border-light bg-white p-4 shadow-[0_3px_0_0_var(--color-border-light),0_12px_24px_-10px_rgba(0,0,0,0.06)] transition hover:-translate-y-1 hover:border-primary/25 hover:shadow-[0_4px_0_0_var(--color-primary-50),0_16px_28px_-10px_rgba(220,38,38,0.18)]"
           >
+            <SnowCorner className="pointer-events-none absolute -top-2 -left-1 h-5 w-9" />
             <div className={`mb-3 flex h-10 w-10 items-center justify-center rounded-xl ${gameBg} shadow-[inset_0_-2px_3px_rgba(0,0,0,0.08),inset_0_1px_1px_rgba(255,255,255,0.8)] transition group-hover:scale-110`}>
               <GameIcon className={`h-5 w-5 ${gameColor}`} />
             </div>
@@ -88,6 +91,7 @@ export default function DashboardHome() {
           className="group relative mt-3 flex items-center gap-4 overflow-hidden rounded-2xl bg-gradient-to-br from-primary-light via-primary to-primary-dark p-5 text-white shadow-[0_4px_0_0_var(--color-primary-dark),0_16px_32px_-10px_rgba(220,38,38,0.4)] transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_5px_0_0_var(--color-primary-dark),0_20px_36px_-10px_rgba(220,38,38,0.45)]"
         >
           <div className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-white/10 blur-2xl" aria-hidden />
+          <SnowCorner className="pointer-events-none absolute -top-2.5 -left-1 h-6 w-11" />
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/15 shadow-[inset_0_1px_1px_rgba(255,255,255,0.3)]">
             <Layers className="h-5 w-5" />
           </div>
@@ -108,7 +112,8 @@ export default function DashboardHome() {
           const fillPct = value !== null ? Math.max(6, Math.round((value / maxCount) * 100)) : 0;
           return (
             <Reveal key={type} delay={i * 60}>
-              <div className="group rounded-2xl border border-border-light bg-white p-4 shadow-[0_3px_0_0_var(--color-border-light),0_12px_24px_-10px_rgba(0,0,0,0.08)] transition hover:-translate-y-1 hover:shadow-[0_4px_0_0_var(--color-border-light),0_16px_28px_-10px_rgba(220,38,38,0.16)]">
+              <div className="group relative rounded-2xl border border-border-light bg-white p-4 shadow-[0_3px_0_0_var(--color-border-light),0_12px_24px_-10px_rgba(0,0,0,0.08)] transition hover:-translate-y-1 hover:shadow-[0_4px_0_0_var(--color-border-light),0_16px_28px_-10px_rgba(220,38,38,0.16)]">
+                <SnowCorner className="pointer-events-none absolute -top-2 -left-1 h-5 w-9" />
                 <div className={`mb-3 flex h-9 w-9 items-center justify-center rounded-lg ${bg} shadow-[inset_0_-2px_3px_rgba(0,0,0,0.08),inset_0_1px_1px_rgba(255,255,255,0.8)] transition group-hover:scale-110`}>
                   <Icon className={`h-4 w-4 ${color}`} />
                 </div>
@@ -141,8 +146,9 @@ export default function DashboardHome() {
                 <Link
                   key={`${item.type}-${item.id}`}
                   href={item.type === "prezentatsiya" ? `/dashboard/presentations/${item.id}/edit` : `/dashboard/materials/${item.type}/${item.id}`}
-                  className="flex items-center gap-3 rounded-2xl border border-border-light bg-white p-3 shadow-[0_2px_0_0_var(--color-border-light)] transition hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-[0_3px_0_0_var(--color-primary-50),0_10px_20px_-8px_rgba(220,38,38,0.15)]"
+                  className="relative flex items-center gap-3 rounded-2xl border border-border-light bg-white p-3 shadow-[0_2px_0_0_var(--color-border-light)] transition hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-[0_3px_0_0_var(--color-primary-50),0_10px_20px_-8px_rgba(220,38,38,0.15)]"
                 >
+                  <SnowCorner className="pointer-events-none absolute -top-2 -left-1 h-5 w-9" />
                   <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${config.bg} shadow-[inset_0_-2px_3px_rgba(0,0,0,0.08),inset_0_1px_1px_rgba(255,255,255,0.8)]`}>
                     <Icon className={`h-4 w-4 ${config.color}`} />
                   </div>
@@ -170,7 +176,8 @@ export default function DashboardHome() {
             <Gift className="h-3.5 w-3.5" />
             {t("home.bonuses")}
           </h2>
-          <div className="rounded-2xl border border-border-light bg-white p-5 shadow-[0_3px_0_0_var(--color-border-light),0_12px_24px_-10px_rgba(0,0,0,0.06)]">
+          <div className="relative rounded-2xl border border-border-light bg-white p-5 shadow-[0_3px_0_0_var(--color-border-light),0_12px_24px_-10px_rgba(0,0,0,0.06)]">
+            <SnowCorner className="pointer-events-none absolute -top-2.5 -left-1 h-6 w-11" />
             <h3 className="font-semibold text-text-primary">{banner.title}</h3>
             {banner.subtitle && <p className="mt-1 text-sm text-text-secondary">{banner.subtitle}</p>}
             {banner.button_text && (

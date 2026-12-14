@@ -10,6 +10,7 @@ import { LESSON_TYPES, lessonsApi, type LessonDetail, type LessonSummary, type L
 import { LANGUAGES, LEVELS, MATERIAL_TYPE_CONFIG, MATERIAL_TYPE_LABEL_KEY } from "@/lib/material-types";
 import { LANGUAGE_LABEL_KEYS, LEVEL_LABEL_KEYS } from "@/lib/material-types";
 import { useLocale, useT } from "@/lib/i18n";
+import SnowCorner from "@/components/winter/SnowCorner";
 
 /* A lesson is a (subject, grade, topic) triple, not a stored row, so the
  * backend groups materials into lessons in SQL and this page reads that
@@ -86,8 +87,9 @@ function LessonCard({
   return (
     <li
       ref={ref}
-      className="rounded-card border border-border-light bg-surface p-4 transition-colors duration-150 hover:border-border sm:p-5"
+      className="relative rounded-card border border-border-light bg-surface p-4 transition-colors duration-150 hover:border-border sm:p-5"
     >
+      <SnowCorner className="pointer-events-none absolute -top-2 -left-1 h-5 w-9" />
       <div className="mb-3 flex items-start justify-between gap-4">
         <div className="min-w-0">
           <h2 className="truncate text-subheading font-semibold text-text-primary">{lesson.topic}</h2>
@@ -217,12 +219,14 @@ export default function LessonsPage() {
       {lessons === null && <p className="text-body text-text-tertiary">{t("common.loading")}</p>}
 
       {lessons?.length === 0 && (
-        <div className="flex flex-col items-center rounded-card border border-border-light bg-surface p-8 text-center">
+        <div className="relative flex flex-col items-center rounded-card border border-border-light bg-surface p-8 text-center">
+          <SnowCorner className="pointer-events-none absolute -top-2.5 -left-1 h-6 w-11" />
           <p className="mb-4 mt-3 text-body text-text-secondary">{t("lessons.empty")}</p>
           <Link
             href="/dashboard/create"
-            className="inline-flex rounded-control bg-primary px-5 py-2.5 text-body font-semibold text-white transition-colors duration-150 hover:bg-primary-dark"
+            className="relative inline-flex rounded-control bg-primary px-5 py-2.5 text-body font-semibold text-white transition-colors duration-150 hover:bg-primary-dark"
           >
+            <SnowCorner className="pointer-events-none absolute -top-2 -left-1 h-5 w-9" />
             {t("lessons.emptyCta")}
           </Link>
         </div>

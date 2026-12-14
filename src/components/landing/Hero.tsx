@@ -2,11 +2,14 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { Sparkles, ArrowRight, Star, Smartphone, Download } from "lucide-react";
+import { Sparkles, ArrowRight, Star, Smartphone, Download, Snowflake } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { SUBJECTS, LANGUAGES } from "@/lib/material-types";
 import TeacherStage from "./TeacherStage";
 import { FACTS, FEATURES, featureTitleKey } from "./constants";
+import FrostCorner from "@/components/winter/FrostCorner";
+import SnowEdge from "@/components/winter/SnowEdge";
+import SnowCorner from "@/components/winter/SnowCorner";
 
 const STATS = [
   { value: String(FEATURES.length), key: "landing.stat.types" },
@@ -26,11 +29,25 @@ const STARS = [
   { top: "92%", left: "34%", size: 16, rotate: 10, opacity: 0.4 },
 ] as const;
 
+/* New Year skin: a few scattered snowflakes alongside the stars above,
+ * same fixed-position convention. Pure decoration: aria-hidden. */
+const SNOWFLAKES = [
+  { top: "20%", left: "6%", size: 20, opacity: 0.6 },
+  { top: "66%", left: "90%", size: 16, opacity: 0.5 },
+  { top: "38%", left: "46%", size: 14, opacity: 0.35 },
+  { top: "85%", left: "12%", size: 18, opacity: 0.45 },
+] as const;
+
 export default function Hero() {
   const t = useT();
 
   return (
     <section className="relative overflow-hidden bg-gradient-to-br from-primary-dark via-primary to-orange-500">
+      <FrostCorner className="pointer-events-none absolute -top-2 -left-2 -z-0 h-24 w-24 opacity-30" />
+      {/* Snow resting on the gradient's inner bottom edge — the hero/next-section
+          seam. Section is overflow-hidden, so this sits inside (bottom-0)
+          instead of hanging past the edge like the header/footer placements. */}
+      <SnowEdge flip className="pointer-events-none absolute inset-x-0 bottom-0 -z-0 h-7 w-full" />
       {STARS.map((s, i) => (
         <Star
           key={i}
@@ -40,6 +57,18 @@ export default function Hero() {
             opacity: s.opacity, transform: `rotate(${s.rotate}deg)`,
             animation: `landing-sparkle-twinkle ${4 + i}s ease-in-out infinite`,
             animationDelay: `-${i * 0.7}s`,
+          }}
+          aria-hidden
+        />
+      ))}
+      {SNOWFLAKES.map((s, i) => (
+        <Snowflake
+          key={i}
+          className="winter-anim pointer-events-none absolute -z-0 text-white"
+          style={{
+            top: s.top, left: s.left, width: s.size, height: s.size, opacity: s.opacity,
+            animation: `winter-sway ${5 + i}s ease-in-out infinite`,
+            animationDelay: `-${i * 0.9}s`,
           }}
           aria-hidden
         />
@@ -88,15 +117,17 @@ export default function Hero() {
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
             <Link
               href="/register"
-              className="group flex items-center justify-center gap-2 rounded-xl bg-white px-6 py-3 text-sm font-semibold text-primary shadow-[0_4px_0_0_rgba(0,0,0,0.15)] transition-all duration-150 hover:-translate-y-0.5 active:translate-y-0.5"
+              className="group relative flex items-center justify-center gap-2 rounded-xl bg-white px-6 py-3 text-sm font-semibold text-primary shadow-[0_4px_0_0_rgba(0,0,0,0.15)] transition-all duration-150 hover:-translate-y-0.5 active:translate-y-0.5"
             >
+              <SnowCorner className="pointer-events-none absolute -top-2.5 -left-1 h-6 w-11" />
               {t("landing.hero.ctaPrimary")}
               <ArrowRight className="h-4 w-4 transition group-hover:translate-x-0.5" />
             </Link>
             <Link
               href="/login"
-              className="rounded-xl border border-white/40 px-6 py-3 text-sm font-semibold text-white transition-all duration-150 hover:-translate-y-0.5 hover:bg-white/10 active:translate-y-0.5"
+              className="relative rounded-xl border border-white/40 px-6 py-3 text-sm font-semibold text-white transition-all duration-150 hover:-translate-y-0.5 hover:bg-white/10 active:translate-y-0.5"
             >
+              <SnowCorner className="pointer-events-none absolute -top-2.5 -left-1 h-6 w-11" />
               {t("landing.hero.ctaSecondary")}
             </Link>
           </div>
