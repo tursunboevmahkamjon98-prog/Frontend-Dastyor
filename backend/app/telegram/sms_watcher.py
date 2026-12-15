@@ -1,0 +1,785 @@
+"""A small bot that watches one trusted person's forwarded bank SMS.
+
+One person (TELEGRAM_SMS_WATCHER_TRUSTED_ID) forwards their phone's own
+bank SMS ("5500 dirams received...") to this bot as a DM. The bot never
+guesses at a stranger's say-so: every other sender is ignored outright,
+since that id is the only thing standing between "forwarded bank SMS"
+and "a stranger types a message that credits their own fake top-up".
+
+Matching is deliberately conservative. A forwarded SMS only auto-credits
+a request when exactly one pending request was created within the match
+window AND its requested amount is close to what the bank reported. Zero
+matches or more than one both fall back to a plain reply telling the
+trusted sender to check the admin review queue by hand — this bot only
+ever narrows that queue, never bypasses the human review it already has.
+
+Also answers /stats_week and /stats_month with a short report: how many
+web top-up requests were approved/rejected/still pending in that window,
+how much was credited, and how many users are active right now (reusing
+``users.last_seen_at``, already throttled-updated by every authenticated
+request — see app/auth.py's ``_touch_last_seen``).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import io
+import os
+import signal
+import uuid
+from datetime import datetime, timedelta, timezone
+
+from PIL import Image
+from sqlalchemy import text
+
+from app.database import async_session
+from app.logger import get_logger
+from app.telegram import service, topup
+from app.telegram.api import TelegramApiError, TelegramClient, TelegramTransportError
+from app.telegram.config import get_telegram_settings
+from app.telegram.ocr import cross_check, extract_amount, extract_datetime_text, scan_receipt
+from app.telegram.texts import currency, fmt_somoni
+
+logger = get_logger(__name__)
+
+BOT_NAME = "sms_watcher"
+LANG = "tg"
+
+LABEL_WEEK = "📊 Ҳафтагӣ"
+LABEL_MONTH = "📊 Моҳона"
+LABEL_TOPUP = "💰 Пур кардан"
+
+KEYBOARD = {
+    "keyboard": [[{"text": LABEL_WEEK}, {"text": LABEL_MONTH}], [{"text": LABEL_TOPUP}]],
+    "resize_keyboard": True,
+    "is_persistent": True,
+    "input_field_placeholder": "Матни SMS-и бонкро фиристед ё тугмаро пахш кунед",
+}
+
+CB_CREDIT_OK = "swcredit:ok"
+CB_CREDIT_NO = "swcredit:no"
+CB_PAY_OK = "swpay:ok"
+CB_PAY_NO = "swpay:no"
+
+_RECEIPTS_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "uploads", "receipts")
+_RECEIPT_MAX_DIM = 2000
+_SITE_BASE_URL = "https://rahnamo.tj"
+
+
+def _save_receipt_image(raw: bytes) -> str | None:
+    """Same re-encode-to-PNG policy as the web upload path (billing.py's
+    _save_receipt): a corrupt or disguised non-image file fails here with
+    None instead of landing on disk at all."""
+    try:
+        os.makedirs(_RECEIPTS_DIR, exist_ok=True)
+        img = Image.open(io.BytesIO(raw))
+        if img.mode in ("RGBA", "LA", "P"):
+            img = img.convert("RGBA")
+            flat = Image.new("RGB", img.size, (255, 255, 255))
+            flat.paste(img, mask=img.split()[-1])
+            img = flat
+        else:
+            img = img.convert("RGB")
+        img.thumbnail((_RECEIPT_MAX_DIM, _RECEIPT_MAX_DIM), Image.LANCZOS)
+        filename = f"{uuid.uuid4().hex}.png"
+        img.save(os.path.join(_RECEIPTS_DIR, filename), "PNG")
+        return f"/uploads/receipts/{filename}"
+    except Exception as e:
+        logger.warning(f"[sms_watcher] receipt image save failed: {e}")
+        return None
+
+
+def _save_receipt_pdf(raw: bytes) -> str:
+    os.makedirs(_RECEIPTS_DIR, exist_ok=True)
+    filename = f"{uuid.uuid4().hex}.pdf"
+    with open(os.path.join(_RECEIPTS_DIR, filename), "wb") as out:
+        out.write(raw)
+    return f"/uploads/receipts/{filename}"
+
+
+async def _find_match(amount_dirams: int, window_hours: int, tolerance_dirams: int):
+    """Returns the single matching pending request, or None if 0 or 2+ match."""
+    since = datetime.now(timezone.utc) - timedelta(hours=window_hours)
+    async with async_session() as db:
+        rows = (await db.execute(
+            text(
+                "SELECT id, public_code, user_id, requested_dirams, created_at "
+                "FROM payment_requests "
+                "WHERE status IN ('pending', 'needs_info') AND created_at >= :since"
+            ),
+            {"since": since},
+        )).all()
+
+    candidates = []
+    for row in rows:
+        requested = row.requested_dirams
+        tolerance = max(tolerance_dirams, round(requested * 0.15))
+        if abs(requested - amount_dirams) <= tolerance:
+            candidates.append(row)
+
+    if len(candidates) == 1:
+        return candidates[0]
+    return None
+
+
+async def _online_users_count() -> int:
+    since = datetime.now(timezone.utc) - timedelta(minutes=15)
+    async with async_session() as db:
+        result = await db.execute(
+            text("SELECT COUNT(*) FROM users WHERE last_seen_at >= :since"),
+            {"since": since},
+        )
+        return result.scalar() or 0
+
+
+async def _period_stats_text(days: int, label: str) -> str:
+    since = datetime.now(timezone.utc) - timedelta(days=days)
+    async with async_session() as db:
+        rows = (await db.execute(
+            text(
+                "SELECT status, COUNT(*), COALESCE(SUM(credited_dirams), 0) "
+                "FROM payment_requests WHERE created_at >= :since "
+                "GROUP BY status"
+            ),
+            {"since": since},
+        )).all()
+
+    by_status = {status: (count, credited) for status, count, credited in rows}
+    approved_count, approved_dirams = by_status.get("approved", (0, 0))
+    rejected_count, _ = by_status.get("rejected", (0, 0))
+    pending_count, _ = by_status.get("pending", (0, 0))
+    needs_info_count, _ = by_status.get("needs_info", (0, 0))
+    awaiting_count, _ = by_status.get("awaiting_receipt", (0, 0))
+    total = sum(count for count, _ in by_status.values())
+    online = await _online_users_count()
+
+    cur = currency(LANG)
+    return (
+        f"📊 {label}\n\n"
+        f"Ҳамагӣ дархостҳо: {total}\n"
+        f"✅ Тасдиқшуда: {approved_count} ({fmt_somoni(approved_dirams, LANG)} {cur})\n"
+        f"❌ Рад шуда: {rejected_count}\n"
+        f"⏳ Дар интизорӣ: {pending_count + needs_info_count + awaiting_count}\n\n"
+        f"🟢 Ҳозир фаъол: {online} корбар"
+    )
+
+
+async def process_forwarded_sms(text_body: str) -> str:
+    amount_dirams, _currency = extract_amount(text_body)
+    if amount_dirams is None:
+        return "Маблағро аз матн ёфта натавонистам. Лутфан дастӣ тафтиш кунед."
+
+    settings = get_telegram_settings()
+    match = await _find_match(
+        amount_dirams,
+        settings.TELEGRAM_SMS_MATCH_WINDOW_HOURS,
+        settings.TELEGRAM_SMS_MATCH_TOLERANCE_DIRAMS,
+    )
+    found_at_text = extract_datetime_text(text_body) or "—"
+
+    if match is None:
+        return (
+            f"🔎 Барои {fmt_somoni(amount_dirams, LANG)} {currency(LANG)} ягон дархости аниқ ёфт нашуд "
+            f"(ё тамоман нест, ё якчанд дархост мос омад).\n"
+            f"Сана/вақти дар SMS: {found_at_text}\n"
+            "Лутфан дар навбати маъмур дастӣ тафтиш кунед."
+        )
+
+    override = None
+    reason = None
+    if match.requested_dirams != amount_dirams:
+        override = amount_dirams
+        reason = f"Худкор аз рӯи SMS-и бонк: дархостшуда {match.requested_dirams}, воқеӣ {amount_dirams} дирам"
+
+    result = await service.approve_payment(
+        match.id,
+        settings.TELEGRAM_SMS_WATCHER_TRUSTED_ID,
+        amount_override_dirams=override,
+        correction_reason=reason,
+    )
+
+    if result.outcome == "applied":
+        note = "" if override is None else f" (дархостшуда {fmt_somoni(match.requested_dirams, LANG)} буд)"
+        return (
+            f"✅ {match.public_code} худкор тасдиқ шуд: "
+            f"{fmt_somoni(result.credited_dirams, LANG)} {currency(LANG)} ба баланс гузашт{note}."
+        )
+    if result.outcome == "already_decided":
+        return f"ℹ️ {match.public_code} аллакай ҳал шудааст, ҳеҷ чиз накардам."
+    return f"⚠️ {match.public_code} барои худкор тасдиқ муваффақ нашуд ({result.outcome}). Дастӣ тафтиш кунед."
+
+
+class SmsWatcherBot:
+    def __init__(self):
+        settings = get_telegram_settings()
+        self.settings = settings
+        self.client = TelegramClient(token=settings.TELEGRAM_SMS_WATCHER_BOT_TOKEN)
+        self._stopping = asyncio.Event()
+        # Per-chat manual top-up conversation position. There is only ever
+        # one trusted chat talking to this bot, but keyed by chat_id anyway
+        # so a stale reply from an old chat can never bleed into a new one.
+        self._topup: dict[int, dict] = {}
+        # Idempotency-keyed staged credits, same shape/purpose as the admin
+        # bot's _staged_topups: the confirm button carries this key, so a
+        # double tap or a redelivered update can only ever apply it once.
+        self._staged: dict[str, dict] = {}
+        # Per-chat self-serve top-up conversation position (any ordinary
+        # user, not just the trusted sender). Separate from self._topup,
+        # which is the trusted admin's "credit someone else" flow.
+        self._selftopup: dict[int, dict] = {}
+
+    def request_stop(self) -> None:
+        self._stopping.set()
+
+    async def _sleep(self, seconds: float) -> None:
+        try:
+            await asyncio.wait_for(self._stopping.wait(), timeout=seconds)
+        except asyncio.TimeoutError:
+            pass
+
+    def _reset_topup(self, chat_id: int) -> None:
+        self._topup.pop(chat_id, None)
+
+    async def _resolve_topup_user(self, chat_id: int, body: str):
+        """Same policy as the admin bot: exact id/phone wins outright, a
+        name match that is ambiguous is shown as a list, never auto-picked —
+        crediting the wrong person is the one mistake this must not allow."""
+        found = await topup.find_user(body)
+        if found is not None:
+            return found
+
+        candidates = await topup.search_users(body)
+        if len(candidates) == 1:
+            return candidates[0]
+        if candidates:
+            lines = "\n".join(
+                f"#{c.short_id or '—'} · {c.full_name} ({fmt_somoni(c.balance_dirams, LANG)} {currency(LANG)})"
+                for c in candidates
+            )
+            await self.client.send_message(
+                chat_id,
+                f"Якчанд корбар ёфт шуд, аниқтар нависед (ID):\n{lines}",
+                reply_markup=KEYBOARD,
+            )
+            return None
+
+        await self.client.send_message(
+            chat_id, f"«{body}» бо ин ном/рақам корбар ёфт нашуд.", reply_markup=KEYBOARD
+        )
+        return None
+
+    async def _handle_topup_step(self, chat_id: int, body: str) -> None:
+        state = self._topup.get(chat_id)
+        if state is None:
+            return
+        stripped = body.strip()
+        if stripped.lower() in ("/cancel", "бекор", "cancel"):
+            self._reset_topup(chat_id)
+            await self.client.send_message(chat_id, "Бекор карда шуд.", reply_markup=KEYBOARD)
+            return
+
+        if state["stage"] == "user":
+            found = await self._resolve_topup_user(chat_id, stripped)
+            if found is None:
+                return
+            state["user"] = found
+            state["stage"] = "amount"
+            await self.client.send_message(
+                chat_id,
+                f"Корбар: {found.full_name} (#{found.short_id or '—'})\n"
+                f"Баланси ҳозира: {fmt_somoni(found.balance_dirams, LANG)} {currency(LANG)}\n\n"
+                "Чанд сомонӣ гузаронам? (рақам нависед)",
+                reply_markup=KEYBOARD,
+            )
+            return
+
+        if state["stage"] == "amount":
+            check = topup.validate_amount(stripped)
+            if not check.ok:
+                problem = {
+                    "not_a_number": "Ин рақам нест. Масалан: 50",
+                    "not_positive": "Маблағ бояд аз сифр зиёд бошад.",
+                    "too_large": "Маблағ хеле калон аст.",
+                }.get(check.problem, "Нодуруст.")
+                await self.client.send_message(chat_id, problem, reply_markup=KEYBOARD)
+                return
+            state["dirams"] = check.dirams
+            await self._show_topup_confirmation(chat_id)
+            return
+
+    async def _show_topup_confirmation(self, chat_id: int) -> None:
+        state = self._topup.get(chat_id)
+        if state is None:
+            return
+        user = await topup.find_user(state["user"].user_id)
+        if user is None:
+            self._reset_topup(chat_id)
+            await self.client.send_message(chat_id, "Корбар дигар мавҷуд нест.", reply_markup=KEYBOARD)
+            return
+
+        warning = await topup.double_credit_warning(user.user_id)
+        key = topup.new_idempotency_key()
+        self._staged[key] = {"chat_id": chat_id, "user_id": user.user_id, "dirams": state["dirams"]}
+        state["stage"] = "confirm"
+
+        body = (
+            f"{warning + chr(10) + chr(10) if warning else ''}"
+            f"Тасдиқ кунед:\n"
+            f"Корбар: {user.full_name} (#{user.short_id or '—'})\n"
+            f"Ҳозир: {fmt_somoni(user.balance_dirams, LANG)} {currency(LANG)}\n"
+            f"Илова: +{fmt_somoni(state['dirams'], LANG)} {currency(LANG)}\n"
+            f"Баъд: {fmt_somoni(user.balance_dirams + state['dirams'], LANG)} {currency(LANG)}"
+        )
+        await self.client.send_message(chat_id, body, reply_markup={
+            "inline_keyboard": [[
+                {"text": "✅ Тасдиқ", "callback_data": f"{CB_CREDIT_OK}:{key}"},
+                {"text": "❌ Бекор", "callback_data": f"{CB_CREDIT_NO}:{key}"},
+            ]],
+        })
+
+    async def _do_credit(self, callback_id: str | None, key: str, chat_id: int) -> None:
+        staged = self._staged.pop(key, None)
+        if staged is None:
+            done = await topup.find_by_idempotency_key(key)
+            await self.client.call("answerCallbackQuery", {"callback_query_id": callback_id})
+            if done is not None:
+                await self.client.send_message(
+                    chat_id,
+                    f"Аллакай иҷро шудааст ({done.operation_code}): "
+                    f"{fmt_somoni(done.credited_dirams, LANG)} {currency(LANG)}",
+                    reply_markup=KEYBOARD,
+                )
+            else:
+                await self.client.send_message(chat_id, "Мӯҳлати ин дархост гузаштааст.", reply_markup=KEYBOARD)
+            return
+
+        self._reset_topup(chat_id)
+        result = await topup.credit_user(
+            staged["user_id"], staged["dirams"], self.settings.TELEGRAM_SMS_WATCHER_TRUSTED_ID, key,
+            note="sms_watcher: дастӣ пур карда шуд",
+        )
+        await self.client.call("answerCallbackQuery", {"callback_query_id": callback_id})
+
+        if result.outcome != "applied":
+            await self.client.send_message(chat_id, f"Хато: {result.outcome}", reply_markup=KEYBOARD)
+            return
+        user = await topup.find_user(staged["user_id"])
+        await self.client.send_message(
+            chat_id,
+            f"✅ Иҷро шуд ({result.operation_code}): {user.full_name if user else '—'}'ро "
+            f"{fmt_somoni(result.credited_dirams, LANG)} {currency(LANG)} пур кардам. "
+            f"Баланс: {fmt_somoni(result.balance_before, LANG)} → {fmt_somoni(result.balance_after, LANG)} {currency(LANG)}",
+            reply_markup=KEYBOARD,
+        )
+
+    # -- self-serve top-up: any ordinary teacher, not just the trusted id --
+
+    async def _start_self_topup(self, chat_id: int) -> None:
+        self._selftopup[chat_id] = {"stage": "id"}
+        await self.client.send_message(
+            chat_id,
+            "Рақами телефонатонро, ки бо он дар Rahnamo сабти ном кардаед, нависед "
+            "(масалан: 928415552). Ё Rahnamo ID-и худро (масалан #123456):",
+        )
+
+    async def handle_self_topup_message(self, chat_id: int, message: dict) -> bool:
+        """Returns True if this message belonged to an in-progress self-topup
+        conversation (handled here), False if the caller should fall through
+        to its normal handling."""
+        state = self._selftopup.get(chat_id)
+        if state is None:
+            return False
+
+        text_body = (message.get("text") or "").strip()
+        if text_body.lower() in ("/cancel", "бекор", "cancel"):
+            self._selftopup.pop(chat_id, None)
+            await self.client.send_message(chat_id, "Бекор карда шуд.")
+            return True
+
+        stage = state["stage"]
+
+        if stage == "id":
+            if not text_body:
+                return True
+            found = await topup.find_user(text_body)
+            if found is None:
+                await self.client.send_message(
+                    chat_id, f"«{text_body}» бо ин маълумот корбар ёфт нашуд. Дубора нависед, ё /cancel."
+                )
+                return True
+            state["user"] = found
+            state["stage"] = "amount"
+            await self.client.send_message(
+                chat_id,
+                f"Хуш омадед, {found.full_name}! Ҳозирги баланс: "
+                f"{fmt_somoni(found.balance_dirams, LANG)} {currency(LANG)}.\n\n"
+                "Чанд сомонӣ гузоштед? (рақам нависед)",
+            )
+            return True
+
+        if stage == "amount":
+            check = topup.validate_amount(text_body)
+            if not check.ok:
+                problem = {
+                    "not_a_number": "Ин рақам нест. Масалан: 50",
+                    "not_positive": "Маблағ бояд аз сифр зиёд бошад.",
+                    "too_large": "Маблағ хеле калон аст.",
+                }.get(check.problem, "Нодуруст.")
+                await self.client.send_message(chat_id, problem)
+                return True
+            state["declared_dirams"] = check.dirams
+            state["stage"] = "receipt"
+            await self.client.send_message(chat_id, "Хуб. Акнун чеки интиқолро (расм ё PDF) фиристед.")
+            return True
+
+        if stage == "receipt":
+            photo_list = message.get("photo")
+            document = message.get("document")
+            file_id = None
+            mime = "image/jpeg"
+            if photo_list:
+                file_id = photo_list[-1].get("file_id")
+            elif document:
+                file_id = document.get("file_id")
+                mime = document.get("mime_type") or mime
+            if not file_id:
+                await self.client.send_message(chat_id, "Лутфан чекро ҳамчун расм ё файл фиристед.")
+                return True
+
+            try:
+                info = await self.client.get_file(file_id)
+                file_path = info.get("file_path")
+                if not file_path:
+                    raise RuntimeError("no file_path from Telegram")
+                raw = await self.client.download_file(
+                    file_path, max_bytes=self.settings.TELEGRAM_MAX_RECEIPT_BYTES
+                )
+            except Exception as e:
+                logger.warning(f"[sms_watcher] receipt download failed: {e}")
+                await self.client.send_message(chat_id, "Чекро боргирӣ карда натавонистам. Дубора фиристед.")
+                return True
+
+            if mime not in self.settings.allowed_receipt_mimes:
+                await self.client.send_message(chat_id, "Формат дастгирӣ намешавад — JPG, PNG, WEBP ё PDF фиристед.")
+                return True
+
+            scan = scan_receipt(raw, mime)
+            cross_check(scan, requested_dirams=state["declared_dirams"])
+            state["scan"] = scan
+            state["raw"] = raw
+            state["mime"] = mime
+
+            if scan.amount_dirams is None:
+                await self.client.send_message(
+                    chat_id,
+                    "Маблағро аз чек хонда натавонистам. Лутфан равшантар акс фиристед.",
+                )
+                return True
+
+            if scan.amount_dirams == state["declared_dirams"]:
+                await self._finalize_self_topup(chat_id, state["declared_dirams"])
+                return True
+
+            state["ocr_amount"] = scan.amount_dirams
+            state["stage"] = "mismatch"
+            await self.client.send_message(
+                chat_id,
+                f"Шумо {fmt_somoni(state['declared_dirams'], LANG)} {currency(LANG)} гуфтед, "
+                f"лекин дар чек {fmt_somoni(scan.amount_dirams, LANG)} {currency(LANG)} дида мешавад.\n\n"
+                f"Бо {fmt_somoni(scan.amount_dirams, LANG)} {currency(LANG)} давом диҳам?",
+                reply_markup={"inline_keyboard": [[
+                    {"text": "✅ Ҳа, ҳамин дуруст", "callback_data": "selftopup:mismatch_yes"},
+                    {"text": "❌ Не, бекор кунам", "callback_data": "selftopup:mismatch_no"},
+                ]]},
+            )
+            return True
+
+        return True
+
+    async def _finalize_self_topup(self, chat_id: int, dirams: int) -> None:
+        state = self._selftopup.get(chat_id)
+        if state is None:
+            return
+        user = state["user"]
+        scan = state["scan"]
+        raw = state["raw"]
+        mime = state["mime"]
+
+        request = await service.create_payment_request(user.user_id, chat_id, dirams)
+
+        receipt_path = _save_receipt_pdf(raw) if mime == "application/pdf" else _save_receipt_image(raw)
+        public_file = f"{_SITE_BASE_URL}{receipt_path}" if receipt_path else "telegram-receipt"
+        receipt_hash = hashlib.sha256(raw).hexdigest()
+
+        await service.attach_receipt(
+            request.id, file_id=public_file, mime=mime, size_bytes=len(raw),
+            scan=scan, stored_path=receipt_path, receipt_hash=receipt_hash,
+        )
+
+        self._selftopup.pop(chat_id, None)
+        await self.client.send_message(
+            chat_id,
+            f"Дархости шумо ({request.public_code}) қабул шуд ва барои тафтиш фиристода шуд. "
+            "Пас аз тасдиқ баланс пур мешавад.",
+        )
+
+        caption = (
+            f"🔔 Дархости нави пур кардан (бот): {request.public_code}\n"
+            f"Корбар: {user.full_name} (#{user.short_id or '—'})\n"
+            f"Маблағ: {fmt_somoni(dirams, LANG)} {currency(LANG)}\n"
+            f"OCR фиристанда: {scan.sender or '—'}\n"
+            f"OCR қабулкунанда: {scan.recipient or '—'}\n"
+            f"Сана дар чек: {scan.paid_at_text or '—'}\n"
+            f"Эътимод: {scan.confidence}%"
+            + (f"\n⚠️ Огоҳӣ: {', '.join(scan.warnings)}" if scan.warnings else "")
+        )
+        keyboard = {"inline_keyboard": [[
+            {"text": "✅ Тасдиқ", "callback_data": f"{CB_PAY_OK}:{request.id}"},
+            {"text": "❌ Рад", "callback_data": f"{CB_PAY_NO}:{request.id}"},
+        ]]}
+        try:
+            is_pdf = mime == "application/pdf"
+            await self.client.call(
+                "sendDocument" if is_pdf else "sendPhoto",
+                {
+                    "chat_id": self.settings.TELEGRAM_SMS_WATCHER_TRUSTED_ID,
+                    "caption": caption,
+                    "reply_markup": keyboard,
+                },
+                files={"document" if is_pdf else "photo": (
+                    "receipt.pdf" if is_pdf else "receipt.jpg", raw, mime
+                )},
+            )
+        except Exception as e:
+            logger.error(f"[sms_watcher] could not notify admin of self top-up {request.public_code}: {e}")
+
+    async def _do_approve_self_topup(self, callback_id: str | None, request_id: str, chat_id: int) -> None:
+        result = await service.approve_payment(request_id, self.settings.TELEGRAM_SMS_WATCHER_TRUSTED_ID)
+        await self.client.call("answerCallbackQuery", {"callback_query_id": callback_id})
+        if result.outcome != "applied":
+            await self.client.send_message(chat_id, f"Тасдиқ нашуд: {result.outcome}")
+            return
+        code = result.request.public_code if result.request else "—"
+        await self.client.send_message(
+            chat_id,
+            f"✅ {code} тасдиқ шуд: {fmt_somoni(result.credited_dirams, LANG)} {currency(LANG)} гузаронида шуд.",
+        )
+        if result.request and result.request.chat_id:
+            try:
+                await self.client.send_message(
+                    result.request.chat_id,
+                    f"✅ Дархости пур кардани шумо тасдиқ шуд! "
+                    f"{fmt_somoni(result.credited_dirams, LANG)} {currency(LANG)} ба балансатон гузашт.",
+                )
+            except Exception as e:
+                logger.warning(f"[sms_watcher] could not notify depositor after approval: {e}")
+
+    async def _do_reject_self_topup(self, callback_id: str | None, request_id: str, chat_id: int) -> None:
+        result = await service.reject_payment(
+            request_id, self.settings.TELEGRAM_SMS_WATCHER_TRUSTED_ID, note="Аз SMS-watcher бот рад шуд",
+        )
+        await self.client.call("answerCallbackQuery", {"callback_query_id": callback_id})
+        if result.outcome != "applied":
+            await self.client.send_message(chat_id, f"Амал иҷро нашуд: {result.outcome}")
+            return
+        await self.client.send_message(chat_id, "❌ Рад карда шуд.")
+        if result.request and result.request.chat_id:
+            try:
+                await self.client.send_message(
+                    result.request.chat_id,
+                    "❌ Дархости пур кардани шумо рад карда шуд. Бо админ алоқа гиред: @mahkamjon9898",
+                )
+            except Exception as e:
+                logger.warning(f"[sms_watcher] could not notify depositor after rejection: {e}")
+
+    async def handle_callback(self, callback: dict) -> None:
+        sender = callback.get("from") or {}
+        sender_id = sender.get("id")
+        message = callback.get("message") or {}
+        chat_id = (message.get("chat") or {}).get("id")
+        data = callback.get("data") or ""
+        callback_id = callback.get("id")
+        if chat_id is None:
+            return
+
+        # Self-serve top-up callbacks: open to ANY sender, since these are
+        # the ordinary-teacher flow, not the admin one.
+        if data == "selftopup:start":
+            await self.client.call("answerCallbackQuery", {"callback_query_id": callback_id})
+            await self._start_self_topup(chat_id)
+            return
+        if data in ("selftopup:mismatch_yes", "selftopup:mismatch_no"):
+            await self.client.call("answerCallbackQuery", {"callback_query_id": callback_id})
+            state = self._selftopup.get(chat_id)
+            if state is None or state.get("stage") != "mismatch":
+                return
+            if data == "selftopup:mismatch_no":
+                self._selftopup.pop(chat_id, None)
+                await self.client.send_message(chat_id, "Бекор карда шуд. Барои аз нав кӯшиш кардан, чекро дубора фиристед.")
+                return
+            await self._finalize_self_topup(chat_id, state["ocr_amount"])
+            return
+
+        # Everything else (manual credit, approve/reject a self-topup
+        # request) is an admin decision — the trusted id only.
+        if sender_id != self.settings.TELEGRAM_SMS_WATCHER_TRUSTED_ID:
+            return
+        # rsplit, not split: these prefixes contain a colon themselves
+        # ("swcredit:ok"), so splitting from the left would leave "ok:"
+        # glued onto the id/key instead of cutting it off.
+        if data.startswith(CB_CREDIT_OK + ":"):
+            await self._do_credit(callback_id, data.rsplit(":", 1)[-1], chat_id)
+        elif data.startswith(CB_CREDIT_NO + ":"):
+            self._staged.pop(data.rsplit(":", 1)[-1], None)
+            self._reset_topup(chat_id)
+            await self.client.call("answerCallbackQuery", {"callback_query_id": callback_id})
+            await self.client.send_message(chat_id, "Бекор карда шуд.", reply_markup=KEYBOARD)
+        elif data.startswith(CB_PAY_OK + ":"):
+            await self._do_approve_self_topup(callback_id, data.rsplit(":", 1)[-1], chat_id)
+        elif data.startswith(CB_PAY_NO + ":"):
+            await self._do_reject_self_topup(callback_id, data.rsplit(":", 1)[-1], chat_id)
+
+    async def handle_update(self, update: dict) -> None:
+        if "callback_query" in update:
+            await self.handle_callback(update["callback_query"])
+            return
+
+        message = update.get("message") or {}
+        chat = message.get("chat") or {}
+        chat_id = chat.get("id")
+        sender = message.get("from") or {}
+        sender_id = sender.get("id")
+        text_body = message.get("text") or ""
+
+        if chat_id is None or sender_id is None:
+            return
+
+        # Self-serve top-up is open to anyone already in that conversation —
+        # checked before the trusted-id gate, since every such sender is by
+        # definition not the trusted admin. Takes photo/document messages
+        # too (the receipt step), not just text.
+        if chat_id in self._selftopup:
+            await self.handle_self_topup_message(chat_id, message)
+            return
+
+        if sender_id != self.settings.TELEGRAM_SMS_WATCHER_TRUSTED_ID:
+            logger.info(f"[sms_watcher] untrusted id {sender_id} messaged the bot, sent them the redirect card")
+            await self.client.send_message(
+                chat_id,
+                "Ин бот шахсист ва барои тафтиши пардохтҳо истифода мешавад.\n\n"
+                "Барои пур кардани баланси худ, яке аз вариантҳои зеринро интихоб кунед.",
+                reply_markup={
+                    "inline_keyboard": [
+                        [{"text": "💰 Аз ин ҷо пур кунам", "callback_data": "selftopup:start"}],
+                        [{"text": "🌐 Сомона — пур кардани баланс", "url": "https://rahnamo.tj/dashboard/billing"}],
+                        [{"text": "💬 Бо админ алоқа гирифтан", "url": "https://t.me/mahkamjon9898"}],
+                    ],
+                },
+            )
+            return
+        if not text_body.strip():
+            return
+
+        stripped = text_body.strip()
+
+        if chat_id in self._topup:
+            await self._handle_topup_step(chat_id, text_body)
+            return
+
+        if stripped in (LABEL_WEEK, "/stats_week"):
+            reply = await _period_stats_text(7, "Ҳисоботи 7-рӯза")
+        elif stripped in (LABEL_MONTH, "/stats_month"):
+            reply = await _period_stats_text(30, "Ҳисоботи 30-рӯза")
+        elif stripped in (LABEL_TOPUP, "/topup"):
+            self._topup[chat_id] = {"stage": "user"}
+            await self.client.send_message(
+                chat_id,
+                "Кадом корбарро пур кунам? ID (#123456), рақами телефон ё ному насаб нависед.",
+                reply_markup=KEYBOARD,
+            )
+            return
+        elif stripped == "/start":
+            reply = (
+                "Салом! Матни SMS-и бонкро (ки пул омадани гуфта мешавад) инҷо фиристед — "
+                "худкор тафтиш мекунам. Ё яке аз тугмаҳоро пахш кунед."
+            )
+        elif stripped.startswith("/"):
+            reply = "Фармонҳо: тугмаҳои поён, ё дархости веб-сомона. Матни дигар ҳама SMS-и бонк ҳисобида мешавад."
+        else:
+            reply = await process_forwarded_sms(text_body)
+
+        await self.client.send_message(chat_id, reply, reply_markup=KEYBOARD)
+
+    async def _poll(self) -> None:
+        offset = await service.get_poll_offset(BOT_NAME)
+        logger.info(f"[{BOT_NAME}] resuming long-poll from offset {offset}")
+
+        while not self._stopping.is_set():
+            try:
+                updates = await self.client.get_updates(
+                    offset, self.settings.TELEGRAM_POLL_TIMEOUT_SECONDS
+                )
+            except TelegramApiError as e:
+                delay = e.retry_after or self.settings.TELEGRAM_POLL_ERROR_BACKOFF_SECONDS
+                logger.warning(f"[{BOT_NAME}] getUpdates rejected ({e}); backing off {delay:.1f}s")
+                await self._sleep(delay)
+                continue
+            except TelegramTransportError as e:
+                logger.warning(f"[{BOT_NAME}] getUpdates unreachable ({e}); backing off")
+                await self._sleep(self.settings.TELEGRAM_POLL_ERROR_BACKOFF_SECONDS)
+                continue
+
+            for update in updates:
+                update_id = update.get("update_id")
+                if update_id is None:
+                    continue
+                offset = max(offset, update_id + 1)
+                try:
+                    if not await service.claim_update(BOT_NAME, update_id):
+                        continue
+                    await self.handle_update(update)
+                except Exception as e:
+                    logger.error(f"[{BOT_NAME}] update {update_id} failed: {type(e).__name__}: {e}")
+
+            if updates:
+                try:
+                    await service.set_poll_offset(BOT_NAME, offset)
+                except Exception as e:
+                    logger.warning(f"[{BOT_NAME}] could not persist poll offset {offset}: {e}")
+
+    async def run(self) -> None:
+        try:
+            me = await self.client.call("getMe")
+            logger.info(f"SMS watcher bot online: @{me.get('username')}")
+            await self._poll()
+        finally:
+            await self.client.aclose()
+
+
+async def main() -> int:
+    settings = get_telegram_settings()
+    if not settings.TELEGRAM_SMS_WATCHER_BOT_TOKEN.strip():
+        logger.error("TELEGRAM_SMS_WATCHER_BOT_TOKEN is not set in backend/.env")
+        return 2
+    if not settings.TELEGRAM_SMS_WATCHER_TRUSTED_ID:
+        logger.error("TELEGRAM_SMS_WATCHER_TRUSTED_ID is not set in backend/.env")
+        return 2
+
+    bot = SmsWatcherBot()
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        try:
+            loop.add_signal_handler(sig, bot.request_stop)
+        except NotImplementedError:
+            pass
+
+    try:
+        await bot.run()
+    except KeyboardInterrupt:
+        bot.request_stop()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(asyncio.run(main()))

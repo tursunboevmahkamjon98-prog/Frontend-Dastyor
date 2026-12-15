@@ -109,6 +109,22 @@ services:
     volumes:
       - backend_uploads:/app/uploads
 
+  sms-watcher:
+    build:
+      context: ./backend
+    restart: unless-stopped
+    env_file:
+      - ./backend/.env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/dastyor_db
+      DATABASE_URL_SYNC: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/dastyor_db
+    command: ["python", "-m", "app.telegram.sms_watcher"]
+    depends_on:
+      backend:
+        condition: service_healthy
+    volumes:
+      - backend_uploads:/app/uploads
+
   frontend:
     build:
       context: .

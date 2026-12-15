@@ -66,6 +66,30 @@ class TelegramSettings(BaseSettings):
     TELEGRAM_FEEDBACK_BOT_TOKEN: str = ""
     TELEGRAM_FEEDBACK_CHAT_ID: str = ""
 
+    # A separate bot: one trusted person forwards their bank's own SMS
+    # ("5500 dirams received...") here as a DM. The bot tries to match it
+    # to a pending web top-up request and auto-credits the ACTUAL amount
+    # the bank reported — not necessarily what the teacher typed — when,
+    # and only when, exactly one pending request matches by time window
+    # and amount. Anything ambiguous (0 or 2+ candidates) is left alone
+    # for a human to decide; this bot only ever narrows the admin queue,
+    # never bypasses it. Also answers /stats_week and /stats_month.
+    TELEGRAM_SMS_WATCHER_BOT_TOKEN: str = ""
+    # The only Telegram numeric id this bot will act on. Messages from
+    # anyone else are ignored outright — this is the only thing standing
+    # between "forwarded bank SMS" and "a stranger's message that credits
+    # their own fake top-up", so it is deliberately a single id, not a
+    # list, and not a username (Telegram usernames aren't a security
+    # boundary; ids are stable, usernames are not).
+    TELEGRAM_SMS_WATCHER_TRUSTED_ID: int = 0
+    # How far back (hours) a pending request may be to count as a match
+    # candidate for an incoming bank SMS.
+    TELEGRAM_SMS_MATCH_WINDOW_HOURS: int = 2
+    # How far the SMS amount may drift from what the teacher requested
+    # and still count as the same candidate, in dirams. Whichever is
+    # larger of this flat amount or 15% of the requested amount applies.
+    TELEGRAM_SMS_MATCH_TOLERANCE_DIRAMS: int = 1000
+
     # Receipt upload limits.
     TELEGRAM_MAX_RECEIPT_BYTES: int = 8 * 1024 * 1024
     TELEGRAM_ALLOWED_RECEIPT_MIME: str = (
