@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation";
 import { useAuth, ApiError } from "@/lib/auth-context";
 import { authApi } from "@/lib/api";
 import AuthLayout from "@/components/AuthLayout";
-import { useT } from "@/lib/i18n";
+import { useT, useLocale } from "@/lib/i18n";
+import { accountLanguageFromLocale } from "@/lib/messages";
 import SnowCorner from "@/components/winter/SnowCorner";
 import GoogleSignInButton from "@/components/GoogleSignInButton";
 import PhoneInput from "@/components/PhoneInput";
@@ -25,6 +26,7 @@ type Step = "form" | "otp";
 
 export default function RegisterPage() {
   const t = useT();
+  const { locale } = useLocale();
   const { register, loginWithGoogle } = useAuth();
   const router = useRouter();
   const [step, setStep] = useState<Step>("form");
@@ -64,7 +66,7 @@ export default function RegisterPage() {
     setError(null);
     setSubmitting(true);
     try {
-      await register(fullName.trim(), phone, code.trim(), password);
+      await register(fullName.trim(), phone, code.trim(), password, accountLanguageFromLocale(locale));
       router.push("/dashboard");
     } catch (err) {
       fail(err);

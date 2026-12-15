@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, delete, func
 from app.database import get_db
-from app.models import User, PhoneVerificationCode, RateLimitAttempt
+from app.models import User, PhoneVerificationCode, RateLimitAttempt, Notification
 from app.schemas import (
     UserRegister, SendRegisterCodeRequest, UserLogin, LoginSendCodeRequest, LoginVerifyRequest,
     EmailRegister, EmailLogin, GoogleAuthRequest,
@@ -96,6 +96,23 @@ def _require_strong_password(password: str, language: str | None = None) -> None
                             else get_message(problem))
 
 
+_VALID_ACCOUNT_LANGUAGES = {"Русский", "Таджикский", "Английский"}
+
+
+def _account_language(requested: str | None) -> str | None:
+    """None keeps the model's own default (Russian) rather than risking a
+    free-text value no part of the app's language switch knows how to
+    read back."""
+    return requested if requested in _VALID_ACCOUNT_LANGUAGES else None
+
+
+def _welcome_notification(user: User) -> Notification:
+    """Every brand-new account gets exactly one of these, in whichever
+    language the account itself ended up with — never a hardcoded one,
+    and never sent again on login or any later action."""
+    return Notification(user_id=user.id, body=get_message("welcome_bonus", user.language))
+
+
 @router.post("/register/send-code")
 async def send_register_code(request: Request, data: SendRegisterCodeRequest,
                              db: AsyncSession = Depends(get_db)):
@@ -179,14 +196,17 @@ async def register(request: Request, data: UserRegister, db: AsyncSession = Depe
 
         row.used = True
 
+        user_language = _account_language(data.language)
         user = User(
             full_name=data.full_name,
             phone=data.phone,
             phone_verified=True,
             hashed_password=hash_password(data.password),
+            **({"language": user_language} if user_language else {}),
         )
         db.add(user)
         await db.flush()
+        db.add(_welcome_notification(user))
 
         token = create_access_token(user.id)
         refresh_token = await create_refresh_token(
@@ -388,13 +408,16 @@ async def register_email(request: Request, data: EmailRegister, db: AsyncSession
             logger.warning(f"Registration attempt with existing email: {data.email}")
             raise HTTPException(status_code=400, detail=get_message("email_already_registered"))
 
+        user_language = _account_language(data.language)
         user = User(
             full_name=data.full_name,
             email=data.email,
             hashed_password=hash_password(data.password),
+            **({"language": user_language} if user_language else {}),
         )
         db.add(user)
         await db.flush()
+        db.add(_welcome_notification(user))
 
         token = create_access_token(user.id)
         refresh_token = await create_refresh_token(
@@ -497,6 +520,7 @@ async def google_auth(request: Request, data: GoogleAuthRequest, db: AsyncSessio
             )
             db.add(user)
             await db.flush()
+            db.add(_welcome_notification(user))
             logger.info(f"New user registered via Google: {email or google_id}")
         else:
             logger.info(f"User logged in via Google: {email or google_id}")

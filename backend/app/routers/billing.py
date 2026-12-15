@@ -1,3 +1,4 @@
+import hashlib
 import io
 import json
 import os
@@ -195,9 +196,10 @@ async def create_topup_request(
     scan.recipient = bank_name
     cross_check(scan, requested_dirams=dirams)
     public_file = f"{str(http_request.base_url).rstrip('/')}{receipt_path}"
+    receipt_hash = hashlib.sha256(raw).hexdigest()
     await telegram_service.attach_receipt(
         request.id, file_id=public_file, mime=mime, size_bytes=len(raw),
-        scan=scan, stored_path=receipt_path,
+        scan=scan, stored_path=receipt_path, receipt_hash=receipt_hash,
     )
 
     admin_ids = sorted(await telegram_service.all_admin_ids())

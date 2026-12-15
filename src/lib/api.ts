@@ -841,8 +841,8 @@ export const authApi = {
       body: { phone },
       auth: false,
     }),
-  register: (full_name: string, phone: string, code: string, password: string) =>
-    request<TokenResponse>("/auth/register", { method: "POST", body: { full_name, phone, code, password }, auth: false }),
+  register: (full_name: string, phone: string, code: string, password: string, language?: string) =>
+    request<TokenResponse>("/auth/register", { method: "POST", body: { full_name, phone, code, password, language }, auth: false }),
   
   
   
@@ -1063,6 +1063,25 @@ export const adminApi = {
   promoBanner: () => request<PromoBanner>("/admin/promo-banner"),
   updatePromoBanner: (body: PromoBanner) =>
     request<PromoBanner>("/admin/promo-banner", { method: "PUT", body }),
+
+  sendNotificationToUser: (userId: string, body: string) =>
+    request<{ sent: number }>(`/admin/users/${userId}/notifications`, { method: "POST", body: { body } }),
+  sendNotificationToAll: (body: string) =>
+    request<{ sent: number }>("/admin/notifications", { method: "POST", body: { body } }),
+};
+
+export interface NotificationOut {
+  id: string;
+  body: string;
+  is_read: boolean;
+  created_at: string;
+}
+
+export const notificationsApi = {
+  list: (limit = 50) => request<NotificationOut[]>(`/notifications${qs({ limit })}`),
+  unreadCount: () => request<{ count: number }>("/notifications/unread-count"),
+  markRead: (id: string) => request<NotificationOut>(`/notifications/${id}/read`, { method: "POST" }),
+  markAllRead: () => request<{ status: string }>("/notifications/read-all", { method: "POST" }),
 };
 
 export interface PromoBanner {

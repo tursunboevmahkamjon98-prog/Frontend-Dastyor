@@ -112,6 +112,7 @@ WARNING_CODES = (
     "recipient_mismatch",
     "reference_missing",
     "reference_duplicate",
+    "receipt_duplicate",
     "date_missing",
     "low_confidence",
     "status_not_successful",

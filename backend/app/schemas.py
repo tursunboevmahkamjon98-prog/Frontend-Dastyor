@@ -31,6 +31,11 @@ class UserRegister(_NormalizedPhone):
     phone: str
     code: str
     password: str
+    # The interface locale active on the registration page -- so the
+    # account's content language (and its welcome notification) matches
+    # what the person actually saw and signed up in, not the model's
+    # Russian default regardless of that.
+    language: str | None = None
 
 
 class SendRegisterCodeRequest(_NormalizedPhone):
@@ -58,6 +63,7 @@ class EmailRegister(BaseModel):
     full_name: str
     email: str
     password: str
+    language: str | None = None
 
     @field_validator("email")
     @classmethod
@@ -639,6 +645,27 @@ class AdminSmsReport(BaseModel):
     failed: int
     dry_run: bool = False
     results: list[AdminSmsResult]
+
+
+class AdminNotificationSendRequest(BaseModel):
+    body: str = Field(min_length=1, max_length=2000)
+
+
+class AdminNotificationBroadcastRequest(BaseModel):
+    body: str = Field(min_length=1, max_length=2000)
+
+
+class AdminNotificationSendResult(BaseModel):
+    sent: int
+
+
+class NotificationOut(BaseModel):
+    model_config = {"from_attributes": True}
+
+    id: str
+    body: str
+    is_read: bool
+    created_at: datetime
 
 
 class BalanceTransactionOut(BaseModel):

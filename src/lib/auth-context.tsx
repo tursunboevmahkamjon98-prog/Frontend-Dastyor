@@ -15,7 +15,7 @@ interface AuthContextValue {
   
   
   
-  register: (fullName: string, phone: string, code: string, password: string) => Promise<void>;
+  register: (fullName: string, phone: string, code: string, password: string, language?: string) => Promise<void>;
   loginEmail: (email: string, password: string) => Promise<void>;
   registerEmail: (fullName: string, email: string, password: string) => Promise<void>;
   
@@ -100,8 +100,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     adoptSession(await authApi.login(phone, password));
   }
 
-  async function register(fullName: string, phone: string, code: string, password: string) {
-    adoptSession(await authApi.register(fullName, phone, code, password));
+  async function register(fullName: string, phone: string, code: string, password: string, language?: string) {
+    adoptSession(await authApi.register(fullName, phone, code, password, language));
   }
 
   async function loginEmail(email: string, password: string) {

@@ -506,6 +506,12 @@ class PaymentRequest(Base):
     receipt_mime: Mapped[str | None] = mapped_column(String(100), default=None)
     receipt_kind: Mapped[str | None] = mapped_column(String(20), default=None)
     receipt_bytes: Mapped[int | None] = mapped_column(default=None)
+    # SHA-256 of the raw receipt file. The existing (user_id, amount,
+    # byte-size) check below is a coincidence-prone heuristic; this is an
+    # exact-content match, checked across ALL users (not just this one) —
+    # reusing someone else's screenshot is the fraud case that actually
+    # matters, not just the same person double-submitting.
+    receipt_hash: Mapped[str | None] = mapped_column(String(64), index=True, default=None)
 
     ocr_amount_dirams: Mapped[int | None] = mapped_column(default=None)
     ocr_currency: Mapped[str | None] = mapped_column(String(16), default=None)
@@ -730,3 +736,21 @@ class BookTopics(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, onupdate=_utcnow
     )
+
+
+class Notification(Base):
+    """An admin-authored message delivered to one user's bell. A "send to
+    all" broadcast fans out to one row per user at send time (rather than a
+    single shared row) so read/unread stays a plain boolean per recipient —
+    no separate read-receipts table needed."""
+
+    __tablename__ = "notifications"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    body: Mapped[str] = mapped_column(Text)
+    is_read: Mapped[bool] = mapped_column(default=False, index=True)
+    created_by_admin_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), default=None
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, index=True)

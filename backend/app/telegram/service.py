@@ -977,6 +977,34 @@ async def find_duplicate_receipt_request(user_id: str, dirams: int,
         })).scalar()
 
 
+async def find_duplicate_receipt_hash(receipt_hash: str | None,
+                                      exclude_request_id: str) -> str | None:
+    """The public code of an earlier request carrying the exact same
+    receipt file, by content hash — not scoped to this user, since the
+    fraud case worth catching is a receipt reused across accounts, not
+    only the same person resubmitting it. Same no-time-limit, same
+    open-or-approved-only shape as find_duplicate_reference below: a
+    rejected/cancelled request's receipt was never paid out, so it isn't
+    worth flagging either.
+    """
+    if not receipt_hash:
+        return None
+    async with async_session() as db:
+        return (await db.execute(
+            text(
+                "SELECT public_code FROM payment_requests "
+                "WHERE receipt_hash = :hash AND id <> :id "
+                "  AND status IN (:approved, :pending, :needs_info) "
+                "ORDER BY created_at LIMIT 1"
+            ),
+            {
+                "hash": receipt_hash, "id": exclude_request_id,
+                "approved": STATUS_APPROVED, "pending": STATUS_PENDING,
+                "needs_info": STATUS_NEEDS_INFO,
+            },
+        )).scalar()
+
+
 async def find_duplicate_reference(reference_normalized: str | None,
                                    exclude_request_id: str) -> str | None:
     """The public code of an earlier request carrying the same reference.
@@ -1003,7 +1031,8 @@ async def find_duplicate_reference(reference_normalized: str | None,
 
 async def attach_receipt(request_id: str, *, file_id: str, mime: str | None,
                          size_bytes: int | None, scan: ReceiptScan,
-                         stored_path: str | None = None) -> str | None:
+                         stored_path: str | None = None,
+                         receipt_hash: str | None = None) -> str | None:
     """Record the receipt and its scan, and move the request to pending.
 
     Returns the public code of a duplicate-reference request if there is
@@ -1019,6 +1048,10 @@ async def attach_receipt(request_id: str, *, file_id: str, mime: str | None,
     if duplicate_of and "reference_duplicate" not in scan.warnings:
         scan.add_warning("reference_duplicate")
 
+    receipt_dup = await find_duplicate_receipt_hash(receipt_hash, request_id)
+    if receipt_dup and "receipt_duplicate" not in scan.warnings:
+        scan.add_warning("receipt_duplicate")
+
     async with async_session() as db:
         conn = await db.connection()
         result = await conn.execute(
@@ -1027,6 +1060,7 @@ async def attach_receipt(request_id: str, *, file_id: str, mime: str | None,
                 "  status = :pending, "
                 "  receipt_file_id = :file_id, receipt_path = :path, "
                 "  receipt_mime = :mime, receipt_bytes = :size, "
+                "  receipt_hash = :receipt_hash, "
                 "  ocr_amount_dirams = :amount, ocr_currency = :currency, "
                 "  ocr_sender = :sender, ocr_recipient = :recipient, "
                 "  ocr_reference = :reference, ocr_paid_at_text = :paid_at, "
@@ -1045,6 +1079,7 @@ async def attach_receipt(request_id: str, *, file_id: str, mime: str | None,
                 "path": stored_path,
                 "mime": mime,
                 "size": size_bytes,
+                "receipt_hash": receipt_hash,
                 "amount": scan.amount_dirams,
                 "currency": scan.currency,
                 "sender": (scan.sender or None),

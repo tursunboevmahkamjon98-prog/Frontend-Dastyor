@@ -28,6 +28,7 @@ ERROR_MESSAGES = {
         "admin_locked": "Слишком много неудачных попыток входа. Аккаунт временно заблокирован.",
         "weak_password": "Пароль слишком короткий. Нужно минимум 6 символов.",
         "ai_busy": "ИИ сейчас перегружен — слишком много запросов одновременно. Подождите пару минут и попробуйте снова.",
+        "welcome_bonus": "Добро пожаловать в Rahnamo! 🎉 Вам начислен бесплатный бонус — по 10 материалов каждого вида. Попробуйте создать свой первый урок!",
     },
     "en": {
         "invalid_current_password": "Invalid current password",
@@ -57,6 +58,7 @@ ERROR_MESSAGES = {
         "admin_locked": "Too many failed sign-in attempts. This account is temporarily locked.",
         "weak_password": "That password is too short. It needs at least 6 characters.",
         "ai_busy": "The AI is overloaded right now — too many requests at once. Wait a couple of minutes and try again.",
+        "welcome_bonus": "Welcome to Rahnamo! 🎉 You've got a free bonus — 10 free materials of each type. Try creating your first lesson!",
     },
     "tg": {
         "invalid_current_password": "Пароли ҷорӣ нодуруст аст",
@@ -86,6 +88,7 @@ ERROR_MESSAGES = {
         "admin_locked": "Кӯшишҳои нодурусти зиёд. Ҳисоб муваққатан баста шуд.",
         "weak_password": "Парол хеле кӯтоҳ аст. Ҳадди ақал 6 аломат лозим аст.",
         "ai_busy": "AI ҳоло аз ҳад зиёд банд аст — дар як вақт дархостҳои зиёд омадаанд. Якчанд дақиқа интизор шавед ва бори дигар кӯшиш кунед.",
+        "welcome_bonus": "Хуш омадед ба Rahnamo! 🎉 Ба шумо бонуси ройгон дода шуд — барои ҳар навъи мавод 10 адад ройгон. Дарси аввалини худро бисозед!",
     },
 }
 

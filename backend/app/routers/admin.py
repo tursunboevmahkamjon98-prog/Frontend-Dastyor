@@ -9,13 +9,14 @@ from sqlalchemy.orm import aliased
 from app.database import get_db
 from app.models import (
     User, Konspekt, Lecture, Test, Presentation, PracticalTask, Game,
-    BalanceTransaction,
+    BalanceTransaction, Notification,
 )
 from app.schemas import (
     AdminDashboardStats, AdminUserOut, AdminRoleUpdate, AdminPremiumUpdate, AdminBalanceTopUp,
     AdminMaterialOut, AdminMaterialsPage, BalanceTransactionOut,
     AdminSmsRequest, AdminBulkSmsRequest, AdminSmsResult, AdminSmsReport,
     PromoBannerOut, PromoBannerUpdate,
+    AdminNotificationSendRequest, AdminNotificationBroadcastRequest, AdminNotificationSendResult,
 )
 from app.auth import get_current_admin
 from app.logger import get_logger
@@ -415,6 +416,38 @@ async def send_sms_to_users(
         sent=sent, failed=len(results) - sent,
         dry_run=get_settings().SMS_DRY_RUN, results=results,
     )
+
+
+@router.post("/users/{user_id}/notifications", response_model=AdminNotificationSendResult)
+async def send_notification_to_user(
+    user_id: str,
+    data: AdminNotificationSendRequest,
+    admin: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(select(User).where(User.id == user_id))
+    user = result.scalar_one_or_none()
+    if user is None:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    db.add(Notification(user_id=user.id, body=data.body, created_by_admin_id=admin.id))
+    await db.commit()
+    logger.info(f"Admin {admin.email} sent a notification to {user.id} (len={len(data.body)})")
+    return AdminNotificationSendResult(sent=1)
+
+
+@router.post("/notifications", response_model=AdminNotificationSendResult)
+async def send_notification_to_all(
+    data: AdminNotificationBroadcastRequest,
+    admin: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    user_ids = (await db.execute(select(User.id))).scalars().all()
+    for user_id in user_ids:
+        db.add(Notification(user_id=user_id, body=data.body, created_by_admin_id=admin.id))
+    await db.commit()
+    logger.info(f"Admin {admin.email} broadcast a notification to {len(user_ids)} users (len={len(data.body)})")
+    return AdminNotificationSendResult(sent=len(user_ids))
 
 
 @router.get("/users/{user_id}/balance-history", response_model=list[BalanceTransactionOut])

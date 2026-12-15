@@ -43,7 +43,23 @@ const ru = {
   "nav.balance": "Баланс",
   "nav.somoni": "смн",
 
-  
+  "notif.bellLabel": "Уведомления",
+  "notif.empty": "Пока нет уведомлений",
+  "notif.markAllRead": "Прочитать все",
+  "notif.dismiss": "Скрыть",
+  "notif.adminTitle": "Уведомления",
+  "notif.composeTitle": "Отправить сообщение",
+  "notif.targetAll": "Всем пользователям",
+  "notif.targetOne": "Одному пользователю",
+  "notif.userPlaceholder": "Телефон или имя пользователя",
+  "notif.bodyPlaceholder": "Текст сообщения...",
+  "notif.send": "Отправить",
+  "notif.sending": "Отправка...",
+  "notif.sentToAll": "Отправлено всем пользователям",
+  "notif.sentToUser": "Отправлено пользователю",
+  "notif.selectUserError": "Выберите пользователя",
+
+
   "login.title": "С возвращением",
   "login.subtitle": "Войдите в свой аккаунт Rahnamo",
   "login.otpTitle": "Подтвердите вход",
@@ -790,6 +806,22 @@ const tg: Messages = {
   "nav.balance": "Баланс",
   "nav.somoni": "смн",
 
+  "notif.bellLabel": "Огоҳномаҳо",
+  "notif.empty": "Ҳоло огоҳнома нест",
+  "notif.markAllRead": "Ҳамаро хонда шуд ҳисоб кардан",
+  "notif.dismiss": "Пинҳон кардан",
+  "notif.adminTitle": "Огоҳномаҳо",
+  "notif.composeTitle": "Паём фиристодан",
+  "notif.targetAll": "Ба ҳамаи корбарон",
+  "notif.targetOne": "Ба як корбар",
+  "notif.userPlaceholder": "Рақами телефон ё номи корбар",
+  "notif.bodyPlaceholder": "Матни паём...",
+  "notif.send": "Фиристодан",
+  "notif.sending": "Дар ҳоли фиристодан...",
+  "notif.sentToAll": "Ба ҳамаи корбарон фиристода шуд",
+  "notif.sentToUser": "Ба корбар фиристода шуд",
+  "notif.selectUserError": "Корбарро интихоб кунед",
+
   "login.title": "Хуш омадед",
   "login.subtitle": "Ба ҳисоби Rahnamo ворид шавед",
   "login.otpTitle": "Воридро тасдиқ кунед",
@@ -1511,6 +1543,22 @@ const en: Messages = {
   "nav.balance": "Balance",
   "nav.somoni": "TJS",
 
+  "notif.bellLabel": "Notifications",
+  "notif.empty": "No notifications yet",
+  "notif.markAllRead": "Mark all read",
+  "notif.dismiss": "Dismiss",
+  "notif.adminTitle": "Notifications",
+  "notif.composeTitle": "Send a message",
+  "notif.targetAll": "All users",
+  "notif.targetOne": "One user",
+  "notif.userPlaceholder": "Phone or user name",
+  "notif.bodyPlaceholder": "Message text...",
+  "notif.send": "Send",
+  "notif.sending": "Sending...",
+  "notif.sentToAll": "Sent to all users",
+  "notif.sentToUser": "Sent to user",
+  "notif.selectUserError": "Select a user",
+
   "login.title": "Welcome back",
   "login.subtitle": "Sign in to your Rahnamo account",
   "login.otpTitle": "Confirm sign-in",
@@ -2211,5 +2259,20 @@ export function localeFromAccountLanguage(language: string | null | undefined): 
       return "en";
     default:
       return "ru";
+  }
+}
+
+/* The inverse of the above — used at registration time so a brand-new
+ * account's `language` column (and so its welcome notification) matches
+ * whichever interface locale the person actually signed up in, instead of
+ * always landing on the column's own Russian default. */
+export function accountLanguageFromLocale(locale: Locale): string {
+  switch (locale) {
+    case "tg":
+      return "Таджикский";
+    case "en":
+      return "Английский";
+    default:
+      return "Русский";
   }
 }

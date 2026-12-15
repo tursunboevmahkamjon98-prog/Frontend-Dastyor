@@ -334,6 +334,18 @@ async def init_db():
             "ON telegram_accounts (username) WHERE username IS NOT NULL"
         ))
 
+        # SHA-256 of the receipt file's bytes, so a receipt reused across
+        # requests (same or different account) can be flagged even when
+        # the OCR'd reference number differs or is missing.
+        await conn.execute(text(
+            "ALTER TABLE payment_requests "
+            "ADD COLUMN IF NOT EXISTS receipt_hash VARCHAR(64)"
+        ))
+        await conn.execute(text(
+            "CREATE INDEX IF NOT EXISTS ix_payment_requests_receipt_hash "
+            "ON payment_requests (receipt_hash) WHERE receipt_hash IS NOT NULL"
+        ))
+
         # One active grant per Telegram id, and one per Rahnamo account.
         # Partial so revoked rows stay as history and a pending grant
         # (NULL telegram id) does not collide with another pending one.
