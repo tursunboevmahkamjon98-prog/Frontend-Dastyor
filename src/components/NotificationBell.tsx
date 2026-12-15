@@ -11,8 +11,8 @@ import { NOTIFICATIONS_CHANGED_EVENT, notifyNotificationsChanged } from "@/lib/n
  * the one spot that stays reachable on both. Polls the unread count every
  * 20s, the same interval the billing page already uses for its own
  * polling. Opening the dropdown marks everything read (standard bell UX —
- * the badge clears once you've looked), independent of the separate
- * one-at-a-time top banner (NotificationBanner) for the newest message. */
+ * the badge clears once you've looked) — this is the only place a user
+ * sees a notification's text; there is no separate banner. */
 export default function NotificationBell() {
   const t = useT();
   const { locale } = useLocale();
@@ -25,9 +25,6 @@ export default function NotificationBell() {
     const poll = () => notificationsApi.unreadCount().then((r) => setCount(r.count)).catch(() => undefined);
     poll();
     const timer = window.setInterval(poll, 20000);
-    // NotificationBanner marks a notification read independently (its own
-    // dismiss button) — without this, the badge would only catch up on the
-    // next 20s poll instead of the moment the user dismisses it.
     window.addEventListener(NOTIFICATIONS_CHANGED_EVENT, poll);
     return () => {
       window.clearInterval(timer);

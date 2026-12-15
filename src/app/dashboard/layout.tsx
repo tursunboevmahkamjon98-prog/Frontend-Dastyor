@@ -13,7 +13,6 @@ import type { MessageKey } from "@/lib/messages";
 import BillingLink from "@/components/BillingLink";
 import SnowCorner from "@/components/winter/SnowCorner";
 import NotificationBell from "@/components/NotificationBell";
-import NotificationBanner from "@/components/NotificationBanner";
 
 type NavItem = { href: string; labelKey: MessageKey; icon: typeof Home; exact?: boolean; external?: boolean };
 
@@ -76,7 +75,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   return (
     <div className="min-h-screen bg-background">
       <NotificationBell />
-      <NotificationBanner />
       {!online && (
         <div className="sticky top-0 z-30 flex items-center justify-center gap-2 bg-primary px-4 py-2.5 text-center text-sm font-medium text-white">
           <WifiOff className="h-4 w-4 shrink-0" />
