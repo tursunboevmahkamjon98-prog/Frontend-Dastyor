@@ -9,7 +9,7 @@ from app.security import (
     prune_rate_limit_attempts,
 )
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import select
+from sqlalchemy import select, func
 from app.database import init_db, async_session
 from app.config import get_settings
 from app.diagnostics import memory_report
@@ -67,6 +67,24 @@ async def lifespan(app: FastAPI):
     os.makedirs(os.path.join(UPLOAD_DIR, "avatars"), exist_ok=True)
     await init_db()
     await _provision_admin()
+    try:
+        # This server is only ever redeployed via `git pull && docker
+        # compose up -d --build` -- there is no separate step to run a
+        # one-off script by hand. So the very first boot after this
+        # table's migration ships has to fill it itself, from the same
+        # filesystem catalog scripts/migrate_library_to_db.py backfills
+        # from locally. Only runs once: empty-table check makes every
+        # later restart a single cheap COUNT(*), not a rescan.
+        from app.models import LibraryResource
+        from scripts.migrate_library_to_db import backfill_from_filesystem
+        async with async_session() as db:
+            count = (await db.execute(select(func.count()).select_from(LibraryResource))).scalar_one()
+            if count == 0:
+                inserted = await backfill_from_filesystem(db)
+                if inserted:
+                    logger.info(f"library_resources was empty — backfilled {inserted} row(s) from the filesystem catalog")
+    except Exception as e:
+        logger.warning(f"library_resources backfill skipped: {e}")
     try:
         removed = await prune_rate_limit_attempts()
         if removed:
