@@ -15,6 +15,8 @@ export interface BookLibraryItem {
   extension: string;
   size_bytes: number;
   grade_hint: string | null;
+  category?: "book" | "other";
+  doc_type?: "guide" | "plan" | "instruction" | "regulation" | "standard" | "test" | "admin" | "misc" | null;
 }
 
 export interface BookGenerateBody extends GenerateAllBody {
@@ -98,5 +100,29 @@ export const bookApi = {
   },
   generate: (body: BookGenerateBody, signal?: AbortSignal): Promise<GenerateAllResult> =>
     streamGenerateAll(body, signal, "/materials/generate-from-book-stream"),
+};
+
+// No-login catalog for the public "Elektron manbalar" landing page — unlike
+// bookApi.library above, these endpoints never send a token and never
+// touch the per-user book_sources store; they just list/serve the same
+// on-disk catalog files directly.
+export const publicBooksApi = {
+  list: (subject?: string, grade?: string, signal?: AbortSignal): Promise<BookLibraryItem[]> => {
+    const params = new URLSearchParams();
+    if (subject) params.set("subject", subject);
+    if (grade) params.set("grade", grade);
+    const query = params.toString() ? `?${params.toString()}` : "";
+    return fetch(`${API_URL}/materials/public/books${query}`, {
+      signal,
+      cache: "no-store",
+    }).then(async (response) => {
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new ApiError(typeof data.detail === "string" ? data.detail : "Book library failed", response.status);
+      return data as BookLibraryItem[];
+    });
+  },
+  downloadUrl: (bookId: string): string => `${API_URL}/materials/public/books/${encodeURIComponent(bookId)}/download`,
+  viewUrl: (bookId: string): string => `${API_URL}/materials/public/books/${encodeURIComponent(bookId)}/view`,
+  coverUrl: (bookId: string): string => `${API_URL}/materials/public/books/${encodeURIComponent(bookId)}/cover`,
 };
 

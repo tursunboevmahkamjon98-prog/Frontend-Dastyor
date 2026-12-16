@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, ShieldCheck, Users, Bell } from "lucide-react";
+import { ArrowLeft, ShieldCheck, Users, Bell, BookOpen } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { usePathname } from "next/navigation";
 
@@ -80,6 +80,17 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             >
               <Bell size={13} />
               Уведомления
+            </Link>
+            <Link
+              href="/admin/library"
+              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                pathname === "/admin/library"
+                  ? "bg-primary-50 text-primary"
+                  : "text-text-secondary hover:bg-surface-muted"
+              }`}
+            >
+              <BookOpen size={13} />
+              Библиотека
             </Link>
           </nav>
         </div>

@@ -1,14 +1,17 @@
 import asyncio
+import base64
 import json
 import io
 import secrets
+from collections import OrderedDict
+from pathlib import Path
 from urllib.parse import quote
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File, Query
-from fastapi.responses import StreamingResponse
+from fastapi.responses import StreamingResponse, FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, literal, union_all
 from app.database import get_db, async_session, released
-from app.models import User, Konspekt, Presentation, Test, Lecture, PracticalTask, Game, GameAttempt, Varaq
+from app.models import User, Konspekt, Presentation, Test, Lecture, PracticalTask, Game, GameAttempt, Varaq, LibraryResource
 from app.schemas import (
     KonspektCreate, KonspektUpdate, KonspektOut,
     PresentationCreate, PresentationUpdate, PresentationOut,
@@ -1495,6 +1498,99 @@ async def get_book_library_topics(
     return await book_topics.get_topics(db, book_id)
 
 
+_LIBRARY_COVER_CACHE_DIR = Path(__file__).resolve().parent.parent.parent / ".cache" / "library_covers"
+
+_VIEWABLE_MEDIA_TYPES = {
+    "pdf": "application/pdf",
+    "txt": "text/plain; charset=utf-8",
+    "md": "text/markdown; charset=utf-8",
+    "markdown": "text/markdown; charset=utf-8",
+}
+
+
+def _library_resource_out(row: LibraryResource) -> dict:
+    return {
+        "id": row.id,
+        "title": row.title,
+        "subject": row.subject or "",
+        "extension": row.extension,
+        "size_bytes": row.size_bytes,
+        "grade_hint": row.grade,
+        "category": row.category,
+        "doc_type": row.doc_type,
+    }
+
+
+@router.get("/public/books")
+async def list_public_books(
+    subject: str | None = Query(default=None),
+    grade: str | None = Query(default=None),
+    db: AsyncSession = Depends(get_db),
+):
+    """No-login catalog listing for the landing page's open resources
+    section -- backed by the admin-managed library_resources table, not
+    the filesystem (that one still only backs the teacher's AI-generation
+    book picker, see /book-library* above)."""
+    stmt = select(LibraryResource).where(LibraryResource.is_published.is_(True))
+    if subject:
+        bucket = book_library.SUBJECT_BUCKETS.get(subject.strip())
+        if bucket:
+            stmt = stmt.where(LibraryResource.subject == bucket)
+    if grade:
+        wanted_grade = book_library.requested_grade_number(grade.strip())
+        if wanted_grade:
+            # A row with no grade of its own ("other" documents) applies
+            # to every grade -- same rule the filesystem catalog uses.
+            stmt = stmt.where(
+                (LibraryResource.grade == wanted_grade) | (LibraryResource.grade.is_(None))
+            )
+    rows = (await db.execute(stmt)).scalars().all()
+    return [_library_resource_out(row) for row in rows]
+
+
+async def _get_library_resource(db: AsyncSession, resource_id: str) -> LibraryResource:
+    row = await db.get(LibraryResource, resource_id)
+    if row is None or not row.is_published:
+        raise HTTPException(status_code=404, detail="not_found")
+    if not Path(row.storage_path).is_file():
+        raise HTTPException(status_code=404, detail="not_found")
+    return row
+
+
+@router.get("/public/books/{book_id}/download")
+async def download_public_book(book_id: str, db: AsyncSession = Depends(get_db)):
+    row = await _get_library_resource(db, book_id)
+    filename = f"{row.title}.{row.extension}"
+    return FileResponse(row.storage_path, filename=filename, media_type="application/octet-stream")
+
+
+@router.get("/public/books/{book_id}/view")
+async def view_public_book(book_id: str, db: AsyncSession = Depends(get_db)):
+    """Same file as the download endpoint, but with no filename/attachment
+    header -- the browser renders it inline (its native PDF viewer, for the
+    common case) instead of forcing a download."""
+    row = await _get_library_resource(db, book_id)
+    media_type = _VIEWABLE_MEDIA_TYPES.get(row.extension)
+    if media_type is None:
+        raise HTTPException(status_code=415, detail="not_viewable")
+    return FileResponse(row.storage_path, media_type=media_type)
+
+
+@router.get("/public/books/{book_id}/cover")
+async def get_public_book_cover(book_id: str, db: AsyncSession = Depends(get_db)):
+    row = await _get_library_resource(db, book_id)
+    if row.extension != "pdf":
+        raise HTTPException(status_code=404, detail="cover_unavailable")
+    if row.cover_path and Path(row.cover_path).is_file():
+        return FileResponse(row.cover_path, media_type="image/jpeg")
+    dest = _LIBRARY_COVER_CACHE_DIR / f"{row.id}.jpg"
+    if not await asyncio.to_thread(book_library.render_cover, Path(row.storage_path), dest):
+        raise HTTPException(status_code=404, detail="cover_unavailable")
+    row.cover_path = str(dest)
+    await db.commit()
+    return FileResponse(dest, media_type="image/jpeg")
+
+
 @router.post("/book-sources")
 async def upload_book_source(file: UploadFile = File(...), user: User = Depends(get_current_user)):
     try:
@@ -1901,19 +1997,70 @@ async def download_pptx(
 
 
 
-def _presentation_pdf(content: dict) -> io.BytesIO:
+def _presentation_pdf_detailed(content: dict) -> tuple[io.BytesIO, bool]:
+    """Returns (pdf, accurate) — accurate is True only when the PDF came from
+    actually rendering the real .pptx (via LibreOffice), not the simplified
+    fallback builder used when LibreOffice isn't installed on this host."""
     try:
         key = pptx_pdf.cache_key_for(content)
         hit = pptx_pdf.cached(key)
         if hit is not None:
-            return hit
+            return hit, True
         pptx = build_presentation_pptx(content).getvalue()
         converted = pptx_pdf.convert(pptx, key)
         if converted is not None:
-            return converted
+            return converted, True
     except Exception as e:
         logger.warning(f"pptx->pdf path failed, using the built PDF instead: {e}")
-    return build_presentation_pdf(content)
+    return build_presentation_pdf(content), False
+
+
+def _presentation_pdf(content: dict) -> io.BytesIO:
+    buf, _accurate = _presentation_pdf_detailed(content)
+    return buf
+
+
+_PREVIEW_IMAGE_CACHE_MAX = 12
+_preview_image_cache: "OrderedDict[str, tuple[list[str], bool]]" = OrderedDict()
+
+
+def _presentation_preview_images(content: dict) -> tuple[list[str] | None, bool]:
+    """Rasterizes the real rendered deck (same PDF `download-pdf` would
+    produce) into one PNG per slide, so the editor can show what the
+    exported .pptx actually looks like instead of a plain edit form."""
+    key = pptx_pdf.cache_key_for(content)
+    hit = _preview_image_cache.get(key)
+    if hit is not None:
+        _preview_image_cache.move_to_end(key)
+        return hit
+
+    pdf_buf, accurate = _presentation_pdf_detailed(content)
+    pdf_bytes = pdf_buf.getvalue()
+    if not pdf_bytes.startswith(b"%PDF"):
+        return None, accurate
+
+    try:
+        import pypdfium2 as pdfium
+        document = pdfium.PdfDocument(pdf_bytes)
+        try:
+            images = []
+            for page in document:
+                pil_image = page.render(scale=2.0).to_pil()
+                png_buf = io.BytesIO()
+                pil_image.save(png_buf, format="PNG")
+                images.append("data:image/png;base64," + base64.b64encode(png_buf.getvalue()).decode("ascii"))
+        finally:
+            document.close()
+    except Exception as e:
+        logger.warning(f"pptx preview rasterization failed: {e}")
+        return None, accurate
+
+    result = (images, accurate)
+    _preview_image_cache[key] = result
+    _preview_image_cache.move_to_end(key)
+    while len(_preview_image_cache) > _PREVIEW_IMAGE_CACHE_MAX:
+        _preview_image_cache.popitem(last=False)
+    return result
 
 
 @router.post("/download-pdf")
@@ -1959,6 +2106,31 @@ async def download_pdf(
     except Exception as e:
         logger.error(f"PDF export error for user {user.email}: {str(e)}", exc_info=True)
         raise HTTPException(status_code=500, detail="PDF xatolik: fayl yaratilmadi")
+
+
+
+class PreviewPptxResponse(BaseModel):
+    images: list[str]
+    accurate: bool
+
+
+@router.post("/preview-pptx", response_model=PreviewPptxResponse)
+async def preview_pptx(
+    data: DocxRequest,
+    user: User = Depends(get_current_user),
+):
+    if data.material_type != 'prezentatsiya':
+        raise HTTPException(status_code=400, detail="Preview faqat prezentatsiya uchun mavjud")
+    try:
+        images, accurate = await asyncio.to_thread(_presentation_preview_images, data.content)
+        if images is None:
+            raise HTTPException(status_code=503, detail="Preview hozircha yaratib bo'lmadi")
+        return PreviewPptxResponse(images=images, accurate=accurate)
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"PPTX preview error for user {user.email}: {str(e)}", exc_info=True)
+        raise HTTPException(status_code=500, detail="Preview xatolik")
 
 
 

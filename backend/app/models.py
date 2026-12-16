@@ -738,6 +738,35 @@ class BookTopics(Base):
     )
 
 
+class LibraryResource(Base):
+    """One entry in the public, no-login "Elektron manbalar" catalog
+    (/resources) -- a school textbook or a reference document (law, plan,
+    teacher's guide). Separate from app.book_library's filesystem catalog
+    on purpose: that one backs the teacher's AI-generation book picker and
+    stays untouched; this table is what an admin adds to/edits/removes
+    through the admin panel, independent of that other flow."""
+
+    __tablename__ = "library_resources"
+
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=lambda: str(uuid.uuid4())
+    )
+    title: Mapped[str] = mapped_column(String(255))
+    category: Mapped[str] = mapped_column(String(10), index=True)  # "book" | "other"
+    subject: Mapped[str | None] = mapped_column(String(120), default=None, index=True)
+    grade: Mapped[str | None] = mapped_column(String(10), default=None, index=True)
+    doc_type: Mapped[str | None] = mapped_column(String(20), default=None, index=True)
+    extension: Mapped[str] = mapped_column(String(10))
+    size_bytes: Mapped[int] = mapped_column(BigInteger)
+    storage_path: Mapped[str] = mapped_column(String(1024))
+    cover_path: Mapped[str | None] = mapped_column(String(1024), default=None)
+    is_published: Mapped[bool] = mapped_column(default=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow
+    )
+
+
 class Notification(Base):
     """An admin-authored message delivered to one user's bell. A "send to
     all" broadcast fans out to one row per user at send time (rather than a

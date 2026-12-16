@@ -26,7 +26,11 @@ BUF = 4 * 1024 * 1024     # read/write in small blocks, not one big allocation
 
 
 def split_library(src_root: Path, dst_root: Path) -> None:
-    grades = [d for d in src_root.iterdir() if d.is_dir() and d.name.lower().startswith(("синф", "class", "grade"))]
+    # Every subfolder, not just ones named "синф.../class.../grade..." --
+    # "Умумӣ" (ungraded reference material: laws, plans, guides) is a
+    # folder too, and book_library_assemble.py reassembles whatever
+    # folder names it finds here, same as this one collects them.
+    grades = [d for d in src_root.iterdir() if d.is_dir()]
     for src_dir in sorted(grades, key=lambda p: p.name):
         dst_dir = dst_root / src_dir.name
         dst_dir.mkdir(parents=True, exist_ok=True)

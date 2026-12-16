@@ -192,6 +192,34 @@ def _matched_buckets(filename: str) -> list[str]:
             if any(_fold(keyword) in folded for keyword in keywords)]
 
 
+# A rough content-type tag for the "other" (ungraded) bucket only -- it has
+# no subject/grade to filter by, and grows every time someone drops a batch
+# of school-administration files into "Умумӣ", so without some way to slice
+# it the public resources page would just be a long unsorted list. Checked
+# in this order (first keyword hit wins), not meant to be exhaustive.
+_OTHER_DOC_TYPE_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("guide", ("рохнамо", "роҳнамо")),
+    ("plan", ("нак", "нақ")),
+    ("instruction", ("дастур",)),
+    ("regulation", ("низом", "конуни", "қонуни", "консепсия", "оиннома")),
+    ("standard", ("стандарт",)),
+    ("test", ("тест", "олимпиад")),
+    ("admin", (
+        "муовин", "директор", "равоншинос", "кабинет", "вазифа", "тавсия",
+        "машварат", "протокол", "план", "журнал", "самообразован",
+        "методобъед", "методобед", "хуҷҷат", "хучч", "барнома",
+    )),
+)
+
+
+def _other_doc_type(filename: str) -> str:
+    folded = _fold(filename)
+    for doc_type, keywords in _OTHER_DOC_TYPE_KEYWORDS:
+        if any(_fold(keyword) in folded for keyword in keywords):
+            return doc_type
+    return "misc"
+
+
 def _subject_score(filename: str, bucket: str) -> int:
     folded = _fold(filename)
     keywords = _BUCKET_KEYWORDS.get(bucket, ())
@@ -211,7 +239,10 @@ def _records(subject: str | None = None, grade: str | None = None) -> list[dict]
         if not grade_dir.is_dir():
             continue
         grade_number = _grade_from_folder(grade_dir.name)
-        if wanted_grade and grade_number != wanted_grade:
+        # A folder with no grade of its own (e.g. "Умумӣ") holds material
+        # that applies to every grade -- a specific grade filter narrows
+        # grade-tagged folders, but must never hide these.
+        if wanted_grade and grade_number is not None and grade_number != wanted_grade:
             continue
         try:
             paths = list(grade_dir.rglob("*"))
@@ -236,13 +267,20 @@ def _records(subject: str | None = None, grade: str | None = None) -> list[dict]
                 "extension": path.suffix.casefold().lstrip("."),
                 "size_bytes": size,
                 "grade_hint": grade_number,
+                # A folder with no grade of its own (e.g. "Умумӣ") holds
+                # reference material -- laws, programs, lesson-plan
+                # templates -- not a textbook a specific grade reads from.
+                # The public resources page uses this to keep the two
+                # apart instead of mixing them into one "books" list.
+                "category": "book" if grade_number is not None else "other",
+                "doc_type": _other_doc_type(path.stem) if grade_number is None else None,
                 "relative_path": relative,
             })
     return records
 
 
 def list_books(subject: str | None = None, grade: str | None = None) -> list[dict]:
-    public_keys = ("id", "title", "subject", "extension", "size_bytes", "grade_hint")
+    public_keys = ("id", "title", "subject", "extension", "size_bytes", "grade_hint", "category", "doc_type")
     return [{key: record[key] for key in public_keys} for record in _records(subject, grade)]
 
 
@@ -319,6 +357,80 @@ def _record(book_id: str) -> tuple[dict, Path]:
             raise book_sources.BookError("not_found")
         return record, path
     raise book_sources.BookError("not_found")
+
+
+def file_path(book_id: str) -> tuple[dict, Path]:
+    """Public-safe resolver: catalog metadata + the on-disk file for a book id.
+
+    Thin wrapper around _record() so the no-login download endpoint reuses
+    its id-format and path-traversal checks rather than duplicating them.
+    """
+    return _record(book_id)
+
+
+# Rendered once per book (its first page, as a cover thumbnail) and cached
+# here -- a sibling of _EXTRACTION_CACHE_DIR above, same mtime-validation
+# idea, just storing a JPEG instead of extracted text. Not seeded in git
+# like book_extraction_seed/: rendering one page with pdfium is cheap (no
+# OCR involved), so the first real visit after a deploy pays for it once.
+_COVER_CACHE_DIR = Path(__file__).resolve().parent.parent / ".cache" / "book_covers"
+
+
+def _cover_paths(book_id: str) -> tuple[Path, Path]:
+    return _COVER_CACHE_DIR / f"{book_id}.jpg", _COVER_CACHE_DIR / f"{book_id}.mtime"
+
+
+def render_cover(source_path: Path, dest_path: Path) -> bool:
+    """Render a PDF's first page to a JPEG thumbnail at dest_path.
+
+    Pure rendering, no book_id/cache-marker bookkeeping -- shared by
+    cover_image() below (the filesystem catalog) and the DB-backed public
+    resources catalog (app.routers.materials), which caches against its
+    own LibraryResource row instead of a sidecar marker file. Returns
+    False (not an exception) on any failure, same "fall back to a generic
+    icon" contract cover_image() already has.
+    """
+    try:
+        import pypdfium2 as pdfium
+        document = pdfium.PdfDocument(str(source_path))
+        try:
+            image = document[0].render(scale=0.8).to_pil().convert("RGB")
+        finally:
+            document.close()
+        image.thumbnail((420, 560))
+        dest_path.parent.mkdir(parents=True, exist_ok=True)
+        image.save(dest_path, "JPEG", quality=78)
+        return True
+    except Exception:
+        logger.exception(f"render_cover failed for {source_path}")
+        return False
+
+
+def cover_image(book_id: str) -> Path | None:
+    """JPEG thumbnail of a catalog book's first page.
+
+    None (not an error) when the book isn't a PDF, or when rendering it
+    fails -- callers fall back to a generic icon rather than losing the
+    whole listing over one bad file. An invalid/missing book_id still
+    raises BookError, via the same _record() every other lookup here uses.
+    """
+    record, path = _record(book_id)
+    if record["extension"] != "pdf":
+        return None
+    try:
+        source_mtime = path.stat().st_mtime
+    except OSError:
+        return None
+    image_path, marker_path = _cover_paths(book_id)
+    try:
+        if image_path.is_file() and float(marker_path.read_text()) == source_mtime:
+            return image_path
+    except (OSError, ValueError):
+        pass
+    if not render_cover(path, image_path):
+        return None
+    marker_path.write_text(repr(source_mtime))
+    return image_path
 
 
 def _extract_text_document(path: Path, raw: bytes) -> dict:

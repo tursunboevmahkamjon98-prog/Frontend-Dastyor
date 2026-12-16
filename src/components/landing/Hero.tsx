@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { Sparkles, ArrowRight, Star, Snowflake } from "lucide-react";
+import { Sparkles, ArrowRight, Star, Snowflake, BookOpen } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { SUBJECTS, LANGUAGES } from "@/lib/material-types";
 import TeacherStage from "./TeacherStage";
@@ -114,7 +114,7 @@ export default function Hero() {
             <Image src="/hero/team-sticker.png" alt="" width={699} height={526} priority className="h-full w-auto object-contain drop-shadow-[0_14px_20px_rgba(0,0,0,0.25)]" />
           </div>
 
-          <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+          <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:justify-center lg:justify-start">
             <Link
               href="/register"
               className="group relative flex items-center justify-center gap-2 rounded-xl bg-white px-6 py-3 text-sm font-semibold text-primary shadow-[0_4px_0_0_rgba(0,0,0,0.15)] transition-all duration-150 hover:-translate-y-0.5 active:translate-y-0.5"
@@ -129,6 +129,13 @@ export default function Hero() {
             >
               <SnowCorner className="pointer-events-none absolute -top-2.5 -left-1 h-6 w-11" />
               {t("landing.hero.ctaSecondary")}
+            </Link>
+            <Link
+              href="/resources"
+              className="group relative flex items-center justify-center gap-2 rounded-xl border border-dashed border-white/50 px-6 py-3 text-sm font-semibold text-white/95 transition-all duration-150 hover:-translate-y-0.5 hover:bg-white/10 active:translate-y-0.5"
+            >
+              <BookOpen className="h-4 w-4" />
+              {t("landing.hero.ctaResources")}
             </Link>
           </div>
 
