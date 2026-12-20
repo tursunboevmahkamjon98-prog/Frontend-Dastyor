@@ -74,6 +74,11 @@ KEYBOARD = {
     "input_field_placeholder": "Матни SMS-и бонкро фиристед ё тугмаро пахш кунед",
 }
 
+MENU_LABELS = {
+    LABEL_WEEK, LABEL_MONTH, LABEL_TOPUP, LABEL_PENDING, LABEL_SEARCH, LABEL_BROADCAST,
+    wx.T_TOPUP, wx.T_TARIFFS, wx.T_BALANCE, wx.T_HISTORY, wx.T_LINK, wx.T_ADMIN, wx.T_LOGOUT,
+}
+
 CB_CREDIT_OK = "swcredit:ok"
 CB_CREDIT_NO = "swcredit:no"
 CB_PAY_OK = "swpay:ok"
@@ -1227,6 +1232,19 @@ class SmsWatcherBot:
         if chat.get("type", "private") != "private":
             return
         await wx.remember_chat(chat_id, sender.get("username"), sender.get("first_name"))
+
+        # A menu button or a command always means "do this now". Without
+        # this, a teacher in the middle of a top-up who pressed "Тарифҳо"
+        # got "Ин рақам нест" for every button, stuck in the amount step;
+        # an admin in broadcast mode would have broadcast the button text.
+        stripped_text = text_body.strip()
+        if stripped_text in MENU_LABELS or (
+            stripped_text.startswith("/") and stripped_text.lower() != "/cancel"
+        ):
+            self._selftopup.pop(chat_id, None)
+            self._link.pop(chat_id, None)
+            self._admin_mode.pop(chat_id, None)
+            self._topup.pop(chat_id, None)
 
         if chat_id in self._selftopup:
             await self.handle_self_topup_message(chat_id, message)
