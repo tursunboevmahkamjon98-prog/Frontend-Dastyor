@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import io
 import json
@@ -191,7 +192,9 @@ async def create_topup_request(
     dirams = round(amount_somoni * 100)
     chat_id = 0  # Web payments have no customer Telegram chat.
     request = await telegram_service.create_payment_request(user.id, chat_id, dirams)
-    scan = scan_receipt(raw, mime)
+    # Off the event loop: tesseract is CPU-bound and would stall every
+    # other request the API is serving while it reads the receipt.
+    scan = await asyncio.to_thread(scan_receipt, raw, mime)
     scan.sender = sender_wallet
     scan.recipient = bank_name
     cross_check(scan, requested_dirams=dirams)

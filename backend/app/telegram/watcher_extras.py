@@ -36,6 +36,7 @@ T_BALANCE = "💳 Баланси ман"
 T_HISTORY = "📜 Пардохтҳои ман"
 T_LINK = "🔗 Пайваст кардани ҳисоб"
 T_ADMIN = "💬 Админ"
+T_LOGOUT = "🚪 Баромад аз ҳисоб"
 
 TEACHER_COMMANDS = [
     ("start", "Менюи асосӣ"),
@@ -43,6 +44,7 @@ TEACHER_COMMANDS = [
     ("tariffs", "Тарифҳо ва аксияи солинавӣ"),
     ("balance", "Баланси ман"),
     ("history", "Пардохтҳои ман"),
+    ("logout", "Баромад аз ҳисоби Rahnamo"),
     ("cancel", "Бекор кардани амал"),
 ]
 
@@ -51,7 +53,7 @@ def teacher_keyboard(linked: bool) -> dict:
     rows = [
         [{"text": T_TOPUP}, {"text": T_TARIFFS}],
         [{"text": T_BALANCE}, {"text": T_HISTORY}],
-        [{"text": T_ADMIN}] if linked else [{"text": T_LINK}, {"text": T_ADMIN}],
+        [{"text": T_ADMIN}, {"text": T_LOGOUT}] if linked else [{"text": T_LINK}, {"text": T_ADMIN}],
     ]
     return {
         "keyboard": rows,
@@ -203,6 +205,13 @@ async def ensure_audience_table() -> None:
             " last_seen_at TIMESTAMPTZ NOT NULL DEFAULT now(),"
             " blocked BOOLEAN NOT NULL DEFAULT FALSE,"
             " PRIMARY KEY (bot, chat_id))"
+        ))
+        await db.execute(text(
+            "CREATE TABLE IF NOT EXISTS telegram_bot_notified ("
+            " bot VARCHAR(40) NOT NULL,"
+            " request_id VARCHAR(36) NOT NULL,"
+            " sent_at TIMESTAMPTZ NOT NULL DEFAULT now(),"
+            " PRIMARY KEY (bot, request_id))"
         ))
         await db.commit()
 
@@ -410,4 +419,109 @@ async def admin_report(days: int, label: str, now: datetime | None = None) -> st
         lines.append("✅ Ҳамаи пардохтҳо ҷавоб гирифтанд")
     if approved or rejected:
         lines.append(f"✔️ Тасдиқ: {approved} · ✖️ Рад: {rejected}")
+    return "\n".join(lines)
+
+
+async def unlink_chat(chat_id: int) -> bool:
+    """Detach this Telegram chat from its Rahnamo account ("log out").
+
+    The row is deleted rather than marked revoked: chat_id is UNIQUE, and
+    a revoked row left behind would only stand in the way of the next
+    link. The Rahnamo account itself, its balance and its payments are
+    untouched; the chat just stops being able to see them.
+    """
+    async with async_session() as db:
+        result = await db.execute(
+            text("DELETE FROM telegram_accounts WHERE chat_id = :c"), {"c": chat_id},
+        )
+        await db.commit()
+        return (result.rowcount or 0) > 0
+
+
+# --------------------------------------------------------------------
+# Review feed: every new payment request reaches the admin here
+# --------------------------------------------------------------------
+
+REVIEW_FEED_STATE_KEY = f"{BOT_NAME}:review_feed_since"
+
+
+@dataclass
+class NewRequest:
+    id: str
+    public_code: str
+    full_name: str
+    short_id: str | None
+    phone: str | None
+    requested_dirams: int
+    receipt_path: str | None
+    receipt_mime: str | None
+    ocr_amount_dirams: int | None
+    ocr_sender: str | None
+    ocr_recipient: str | None
+    chat_id: int
+    created_at: datetime
+
+
+async def claim_notification(request_id: str) -> bool:
+    """Record that the admin card for this request is being sent. False
+    when it already was - the bot's own flow and the feed loop below can
+    both reach the same request, and the admin must get it once."""
+    async with async_session() as db:
+        result = await db.execute(text(
+            "INSERT INTO telegram_bot_notified (bot, request_id) VALUES (:b, :r) "
+            "ON CONFLICT DO NOTHING"
+        ), {"b": BOT_NAME, "r": request_id})
+        await db.commit()
+        return (result.rowcount or 0) > 0
+
+
+async def requests_to_announce(limit: int = 10) -> list[NewRequest]:
+    """Requests with a receipt, waiting for a decision, that the admin has
+    not been shown yet - from the website, the other bot, anywhere.
+
+    Only requests newer than the first time this ran are considered, so
+    switching the feed on does not flood the admin with the backlog; that
+    backlog is what the "📥 Дар интизор" button is for."""
+    since = await _feed_since()
+    async with async_session() as db:
+        rows = (await db.execute(text(
+            "SELECT pr.id, pr.public_code, u.full_name, u.short_id, u.phone,"
+            "       pr.requested_dirams, pr.receipt_path, pr.receipt_mime,"
+            "       pr.ocr_amount_dirams, pr.ocr_sender, pr.ocr_recipient,"
+            "       pr.chat_id, pr.created_at "
+            "FROM payment_requests pr JOIN users u ON u.id = pr.user_id "
+            "WHERE pr.status IN ('pending', 'needs_info') AND pr.created_at >= :since "
+            "  AND NOT EXISTS (SELECT 1 FROM telegram_bot_notified n "
+            "                  WHERE n.bot = :b AND n.request_id = pr.id) "
+            "ORDER BY pr.created_at LIMIT :lim"
+        ), {"since": since, "b": BOT_NAME, "lim": limit})).all()
+    return [NewRequest(*row) for row in rows]
+
+
+async def _feed_since() -> datetime:
+    from app.telegram import service
+    raw = await service.get_state(REVIEW_FEED_STATE_KEY)
+    if raw:
+        try:
+            return datetime.fromisoformat(raw)
+        except ValueError:
+            pass
+    now = datetime.now(timezone.utc)
+    await service.set_state(REVIEW_FEED_STATE_KEY, now.isoformat())
+    return now
+
+
+def request_caption(r: NewRequest) -> str:
+    source = "бот" if r.chat_id else "сомона"
+    lines = [
+        f"🔔 Дархости нав ({source}): {r.public_code}",
+        f"👤 {r.full_name} (#{r.short_id or '—'})",
+    ]
+    if r.phone:
+        lines.append(f"📞 {r.phone}")
+    lines.append(f"💰 {_somoni(r.requested_dirams)}")
+    if r.ocr_recipient or r.ocr_sender:
+        lines.append(f"🏦 {r.ocr_recipient or '—'} · {r.ocr_sender or '—'}")
+    if r.ocr_amount_dirams is not None and r.ocr_amount_dirams != r.requested_dirams:
+        lines.append(f"⚠️ Дар чек: {_somoni(r.ocr_amount_dirams)}")
     return "\n".join(lines)

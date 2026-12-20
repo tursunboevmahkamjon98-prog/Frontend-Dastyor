@@ -39,7 +39,27 @@ from app.telegram import service, topup
 from app.telegram import watcher_extras as wx
 from app.telegram.api import TelegramApiError, TelegramClient, TelegramTransportError
 from app.telegram.config import get_telegram_settings
-from app.telegram.ocr import cross_check, extract_amount, extract_datetime_text, scan_receipt
+from app.telegram.ocr import (
+    ReceiptScan, cross_check, extract_amount, extract_datetime_text, scan_receipt,
+)
+
+# Past this the receipt goes to the admin unread rather than keep the
+# teacher waiting; the admin reviews the photo in any case.
+OCR_WAIT_SECONDS = 1.5         # the teacher waits at most this for OCR
+OCR_BACKGROUND_SECONDS = 30    # the admin card waits at most this
+REVIEW_FEED_SECONDS = 5        # how often new website requests are looked for
+
+
+def _scan_result(task) -> ReceiptScan:
+    """The finished OCR task's scan, or an 'unread' scan if it failed."""
+    try:
+        if task is not None and task.done() and not task.cancelled() and task.exception() is None:
+            return task.result()
+    except Exception:
+        pass
+    scan = ReceiptScan(engine="timeout")
+    scan.add_warning("ocr_unavailable")
+    return scan
 from app.telegram.texts import currency, fmt_somoni
 
 logger = get_logger(__name__)
@@ -245,6 +265,9 @@ class SmsWatcherBot:
         self._admin_mode: dict[int, dict] = {}
         # Broadcast texts waiting for the admin's confirm tap, by key.
         self._broadcasts: dict[str, str] = {}
+        # Strong refs to fire-and-forget tasks (review cards), so they are
+        # not garbage-collected mid-flight.
+        self._background: set[asyncio.Task] = set()
 
     def request_stop(self) -> None:
         self._stopping.set()
@@ -509,6 +532,12 @@ class SmsWatcherBot:
                 await self.client.send_message(chat_id, "Лутфан чекро ҳамчун расм ё файл фиристед.")
                 return True
 
+            # Answer at once: the download + OCR below take a few seconds,
+            # and silence after sending a receipt reads as "the bot hung".
+            try:
+                await self.client.call("sendChatAction", {"chat_id": chat_id, "action": "typing"})
+            except Exception:
+                pass
             try:
                 info = await self.client.get_file(file_id)
                 file_path = info.get("file_path")
@@ -526,20 +555,29 @@ class SmsWatcherBot:
                 await self.client.send_message(chat_id, "Формат дастгирӣ намешавад — JPG, PNG, WEBP ё PDF фиристед.")
                 return True
 
-            scan = scan_receipt(raw, mime)
-            cross_check(scan, requested_dirams=state["declared_dirams"])
-            state["scan"] = scan
+            # Tesseract is synchronous and CPU-bound. Called inline it froze
+            # the whole bot - every chat, the poll loop, the daily report -
+            # for as long as the OCR ran on the VPS. It now runs in a worker
+            # thread, and the teacher waits for it only OCR_WAIT_SECONDS:
+            # a fast scan can still catch a wrong amount below, a slow one
+            # finishes in the background and only the admin's card waits.
             state["raw"] = raw
             state["mime"] = mime
-
-            if scan.amount_dirams is None:
-                await self.client.send_message(
-                    chat_id,
-                    "Маблағро аз чек хонда натавонистам. Лутфан равшантар акс фиристед.",
-                )
+            scan_task = asyncio.ensure_future(asyncio.to_thread(scan_receipt, raw, mime))
+            done, _pending = await asyncio.wait({scan_task}, timeout=OCR_WAIT_SECONDS)
+            if scan_task not in done:
+                state["scan_task"] = scan_task
+                await self._finalize_self_topup(chat_id, state["declared_dirams"])
                 return True
+            scan = _scan_result(scan_task)
+            cross_check(scan, requested_dirams=state["declared_dirams"])
+            state["scan"] = scan
 
-            if scan.amount_dirams == state["declared_dirams"]:
+            # An unreadable amount no longer sends the teacher back for a
+            # "clearer photo": real bank screenshots often defeat OCR, and
+            # the admin checks the image anyway. It goes through with the
+            # declared amount and an "amount_missing" warning for the admin.
+            if scan.amount_dirams is None or scan.amount_dirams == state["declared_dirams"]:
                 await self._finalize_self_topup(chat_id, state["declared_dirams"])
                 return True
 
@@ -560,17 +598,50 @@ class SmsWatcherBot:
         return True
 
     async def _finalize_self_topup(self, chat_id: int, dirams: int) -> None:
-        state = self._selftopup.get(chat_id)
+        """Register the request and answer the teacher straight away; the
+        OCR result, the receipt record and the admin's card follow in the
+        background so the teacher never waits on them."""
+        state = self._selftopup.pop(chat_id, None)
         if state is None:
             return
+        request = await service.create_payment_request(state["user"].user_id, chat_id, dirams)
+        linked = await service.account_for_chat(chat_id) is not None
+        await self.client.send_message(
+            chat_id,
+            f"✅ Чек қабул шуд ({request.public_code}). Админ онро тафтиш мекунад; "
+            "пас аз тасдиқ баланс пур мешавад ва ба шумо хабар меояд.",
+            reply_markup=wx.teacher_keyboard(linked),
+        )
+        task = asyncio.create_task(self._submit_for_review(request, state, dirams))
+        self._background.add(task)
+        task.add_done_callback(self._background.discard)
+
+    async def _submit_for_review(self, request, state: dict, dirams: int) -> None:
+        try:
+            scan = state.get("scan")
+            if scan is None:
+                task = state.get("scan_task")
+                if task is not None:
+                    try:
+                        await asyncio.wait_for(asyncio.shield(task), OCR_BACKGROUND_SECONDS)
+                    except Exception:
+                        pass
+                scan = _scan_result(task)
+                cross_check(scan, requested_dirams=dirams)
+            await self._send_review(request, state, dirams, scan)
+        except Exception as e:
+            logger.error(f"[sms_watcher] review for {request.public_code} failed: {type(e).__name__}: {e}")
+
+    async def _send_review(self, request, state: dict, dirams: int, scan) -> None:
+        # Claimed before attach_receipt flips the request to "pending", or
+        # the feed loop could pick it up and send the admin a second card.
+        await wx.claim_notification(request.id)
         user = state["user"]
-        scan = state["scan"]
         raw = state["raw"]
         mime = state["mime"]
-
-        request = await service.create_payment_request(user.user_id, chat_id, dirams)
-
-        receipt_path = _save_receipt_pdf(raw) if mime == "application/pdf" else _save_receipt_image(raw)
+        receipt_path = await asyncio.to_thread(
+            _save_receipt_pdf if mime == "application/pdf" else _save_receipt_image, raw,
+        )
         public_file = f"{_SITE_BASE_URL}{receipt_path}" if receipt_path else "telegram-receipt"
         receipt_hash = hashlib.sha256(raw).hexdigest()
 
@@ -579,25 +650,13 @@ class SmsWatcherBot:
             scan=scan, stored_path=receipt_path, receipt_hash=receipt_hash,
         )
 
-        self._selftopup.pop(chat_id, None)
-        linked = await service.account_for_chat(chat_id) is not None
-        await self.client.send_message(
-            chat_id,
-            f"Дархости шумо ({request.public_code}) қабул шуд ва барои тафтиш фиристода шуд. "
-            "Пас аз тасдиқ баланс пур мешавад.",
-            reply_markup=wx.teacher_keyboard(linked),
-        )
-
         caption = (
-            f"🔔 Дархости нави пур кардан (бот): {request.public_code}\n"
-            f"Корбар: {user.full_name} (#{user.short_id or '—'})\n"
-            f"Маблағ: {fmt_somoni(dirams, LANG)} {currency(LANG)}\n"
-            + (f"🎁 Тариф: {wx.tariff_label(state['tariff'])}\n" if state.get("tariff") else "")
-            + f"OCR фиристанда: {scan.sender or '—'}\n"
-            f"OCR қабулкунанда: {scan.recipient or '—'}\n"
-            f"Сана дар чек: {scan.paid_at_text or '—'}\n"
-            f"Эътимод: {scan.confidence}%"
-            + (f"\n⚠️ Огоҳӣ: {', '.join(scan.warnings)}" if scan.warnings else "")
+            f"🔔 Дархости нав: {request.public_code}\n"
+            f"👤 {user.full_name} (#{user.short_id or '—'})\n"
+            f"💰 {wx._somoni(dirams)}"
+            + (f"\n🎁 Тариф: {wx.tariff_label(state['tariff'])}" if state.get("tariff") else "")
+            + (f"\n📄 Дар чек: {wx._somoni(scan.amount_dirams)}" if scan.amount_dirams is not None else "\n📄 Маблағи чек хонда нашуд")
+            + (f"\n⚠️ {', '.join(scan.warnings)}" if scan.warnings else "")
         )
         keyboard = {"inline_keyboard": [[
             {"text": "✅ Тасдиқ", "callback_data": f"{CB_PAY_OK}:{request.id}"},
@@ -791,6 +850,21 @@ class SmsWatcherBot:
             await self._teacher_menu(chat_id, "Ин рамзи пайвасткунӣ кор намекунад ё мӯҳлаташ гузаштааст.")
         return True
 
+    async def _confirm_logout(self, chat_id: int) -> None:
+        account = await service.account_for_chat(chat_id)
+        if account is None:
+            await self._teacher_menu(chat_id, "Шумо ба ягон ҳисоби Rahnamo пайваст нестед.")
+            return
+        await self.client.send_message(
+            chat_id,
+            f"Аз ҳисоби {account.full_name} (#{account.short_id or '—'}) бароед?\n"
+            "Пас аз баромадан баланс ва пардохтҳо дар бот дида намешаванд.",
+            reply_markup={"inline_keyboard": [[
+                {"text": "✅ Ҳа, баромадан", "callback_data": "logout:yes"},
+                {"text": "❌ Не", "callback_data": "logout:no"},
+            ]]},
+        )
+
     async def _handle_teacher_message(self, chat_id: int, message: dict) -> None:
         body = (message.get("text") or "").strip()
         sender = message.get("from") or {}
@@ -818,6 +892,8 @@ class SmsWatcherBot:
             await self._start_link(chat_id)
         elif body in (wx.T_ADMIN, "/admin", "/help"):
             await self._contact_admin(chat_id)
+        elif body in (wx.T_LOGOUT, "/logout"):
+            await self._confirm_logout(chat_id)
         elif message.get("photo") or message.get("document"):
             await self._teacher_menu(
                 chat_id, f"Барои фиристодани чек аввал тугмаи «{wx.T_TOPUP}»-ро пахш кунед.",
@@ -949,6 +1025,26 @@ class SmsWatcherBot:
         elif state["mode"] == "broadcast":
             await self._prepare_broadcast(chat_id, body)
 
+    async def _review_feed_loop(self) -> None:
+        """Every few seconds, send the admin each new payment request that
+        did not come through this bot (the website, the other bot): the
+        receipt photo, who sent it, and approve / reject buttons."""
+        admin = self.settings.TELEGRAM_SMS_WATCHER_TRUSTED_ID
+        while not self._stopping.is_set():
+            try:
+                for r in await wx.requests_to_announce():
+                    if not await wx.claim_notification(r.id):
+                        continue
+                    keyboard = {"inline_keyboard": [[
+                        {"text": "✅ Тасдиқ", "callback_data": f"{CB_PAY_OK}:{r.id}"},
+                        {"text": "❌ Рад", "callback_data": f"{CB_PAY_NO}:{r.id}"},
+                    ]]}
+                    await self._send_receipt(admin, r.receipt_path, r.receipt_mime,
+                                             wx.request_caption(r), keyboard)
+            except Exception as e:
+                logger.warning(f"[sms_watcher] review feed failed: {type(e).__name__}: {e}")
+            await self._sleep(REVIEW_FEED_SECONDS)
+
     async def _daily_report_loop(self) -> None:
         """Every evening (21:00 Dushanbe) send the trusted admin the day's
         numbers. The sent date is stored, so a restart neither repeats nor
@@ -987,6 +1083,21 @@ class SmsWatcherBot:
                 return
             if wx.tariff_by_somoni(somoni):
                 await self._start_self_topup(chat_id, preset_somoni=somoni)
+            return
+        if data in ("logout:yes", "logout:no"):
+            await self.client.call("answerCallbackQuery", {"callback_query_id": callback_id})
+            if data == "logout:no":
+                await self._teacher_menu(chat_id, "Хуб, шумо дар ҳисоб мондед.")
+                return
+            self._selftopup.pop(chat_id, None)
+            self._link.pop(chat_id, None)
+            await wx.unlink_chat(chat_id)
+            await self._teacher_menu(
+                chat_id,
+                "🚪 Шумо аз ҳисоби Rahnamo баромадед.\n"
+                "Ҳисоб, баланс ва пардохтҳо дар сомона бетағйир мемонанд. "
+                f"Барои аз нав ворид шудан тугмаи «{wx.T_LINK}»-ро пахш кунед.",
+            )
             return
         if data == "selftopup:start":
             await self.client.call("answerCallbackQuery", {"callback_query_id": callback_id})
@@ -1177,10 +1288,12 @@ class SmsWatcherBot:
             await wx.ensure_audience_table()
             await self.client.set_my_commands(wx.TEACHER_COMMANDS)
             report_task = asyncio.create_task(self._daily_report_loop())
+            feed_task = asyncio.create_task(self._review_feed_loop())
             try:
                 await self._poll()
             finally:
                 report_task.cancel()
+                feed_task.cancel()
         finally:
             await self.client.aclose()
 
