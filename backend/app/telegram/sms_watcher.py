@@ -826,14 +826,14 @@ class SmsWatcherBot:
             return
         total = await service.count_pending_reviews()
         await self.client.send_message(
-            chat_id, f"📥 Дар интизор: {total} (охирин {len(reviews)} нишон дода мешавад)", reply_markup=KEYBOARD,
+            chat_id, f"📥 Дар интизор: {total}", reply_markup=KEYBOARD,
         )
         for r in reviews:
             caption = (
-                f"{r.public_code} · {r.full_name} (#{r.short_id or '—'})\n"
-                f"Маблағ: {fmt_somoni(r.requested_dirams, LANG)} {currency(LANG)}\n"
-                f"Вақт: {r.age_hours():.0f} соат пеш · Эътимоди OCR: {r.ocr_confidence}%"
-                + (f"\n⚠️ {', '.join(r.ocr_warnings)}" if r.ocr_warnings else "")
+                f"🧾 {r.public_code}\n"
+                f"👤 {r.full_name} (#{r.short_id or '—'})\n"
+                f"💰 {wx._somoni(r.requested_dirams)}\n"
+                f"🕒 {wx.ago(r.created_at)} пеш"
             )
             keyboard = {"inline_keyboard": [[
                 {"text": "✅ Тасдиқ", "callback_data": f"{CB_PAY_OK}:{r.id}"},

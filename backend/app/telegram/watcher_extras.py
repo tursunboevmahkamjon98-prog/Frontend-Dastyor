@@ -284,15 +284,22 @@ UNANSWERED_STATUSES = ("pending", "needs_info")
 
 
 def _somoni(dirams: int) -> str:
-    return f"{fmt_somoni(dirams, LANG)} {currency(LANG)}"
+    v = (dirams or 0) / 100
+    num = f"{v:,.0f}" if v == int(v) else f"{v:,.2f}"
+    return num.replace(",", " ") + " сомонӣ"
 
 
-def _hours(h: float) -> str:
+def ago(when: datetime | None, now: datetime | None = None) -> str:
+    """'5 дақиқа' / '3 соат' / '48 рӯз' - whole units, no decimals."""
+    if when is None:
+        return "—"
+    now = now or datetime.now(timezone.utc)
+    h = (now - when).total_seconds() / 3600
     if h < 1:
         return f"{max(1, round(h * 60))} дақиқа"
-    if h < 48:
-        return f"{h:.1f} соат"
-    return f"{h / 24:.1f} рӯз"
+    if h < 24:
+        return f"{round(h)} соат"
+    return f"{round(h / 24)} рӯз"
 
 
 async def admin_report(days: int, label: str, now: datetime | None = None) -> str:
@@ -378,46 +385,29 @@ async def admin_report(days: int, label: str, now: datetime | None = None) -> st
         )
 
     total, new_today, new_week, new_month, new_period, act_today, act_week, act_month, premium = users
+    act_period = {1: act_today, 7: act_week, 30: act_month}.get(days, act_month)
     waiting = waiting_bot[0] + waiting_web[0]
-    waiting_old = waiting_bot[1] + waiting_web[1]
     oldest = min((d for d in (waiting_bot[2], waiting_web[2]) if d is not None), default=None)
-    approved, rejected, avg_hours = decided
-    made_today = sum(m[1] for m in materials)
+    approved, rejected, _avg = decided
     made_period = sum(m[2] for m in materials)
-    per_type = ", ".join(f"{name} {n}" for name, _t, n in materials if n)
+    span = "имрӯз" if days == 1 else f"{days} рӯз"
 
     lines = [
-        f"📊 {label} · {local.strftime('%d.%m.%Y %H:%M')}",
+        f"📊 {label} ({span}) · {local.strftime('%d.%m %H:%M')}",
         "",
-        f"👥 Корбарон: {total}",
-        f"   нав: имрӯз {new_today} · 7 рӯз {new_week} · 30 рӯз {new_month}",
-        f"🟢 Фаъол: имрӯз {act_today} · 7 рӯз {act_week} · 30 рӯз {act_month}",
+        f"👥 Ҳамаи корбарон: {total}",
+        f"➕ Нав: {new_period}",
+        f"🟢 Фаъол: {act_period}",
         f"⭐ Премиум: {premium}",
-        f"🤖 Дар бот: {bot_users[0]} (нав {bot_users[1]}, бот-ро бастанд {bot_users[2]})",
         "",
-        f"📝 Мавод сохта шуд: имрӯз {made_today} · дар давра {made_period}",
+        f"📝 Мавод сохта шуд: {made_period}",
+        f"💰 Даромад: {_somoni(money[1])}",
+        "",
     ]
-    if per_type:
-        lines.append(f"   {per_type}")
-    lines += [
-        "",
-        f"💰 Даромад: имрӯз {_somoni(money[0])}",
-        f"   дар давра {_somoni(money[1])} ({money[3]} нафар) · ҳамагӣ {_somoni(money[2])}",
-        f"💸 Барои мавод харҷ шуд: {_somoni(spent[0])}",
-        "",
-        f"✅ Пардохт тасдиқ шуд: {approved} · ❌ рад шуд: {rejected}",
-    ]
-    if avg_hours is not None:
-        lines.append(f"⚡ Вақти миёнаи ҷавоб: {_hours(float(avg_hours))}")
     if waiting:
-        age = _hours((now - oldest).total_seconds() / 3600) if oldest else "—"
-        lines.append(
-            f"⏳ Ба пардохт ҷавоб надодед: {waiting} "
-            f"(бот {waiting_bot[0]}, сомона {waiting_web[0]})"
-        )
-        lines.append(f"   аз 24 соат зиёд: {waiting_old} · кӯҳнатаринаш: {age}")
+        lines.append(f"⏳ Ҷавоб надодед: {waiting} пардохт (кӯҳнатаринаш {ago(oldest, now)})")
     else:
-        lines.append("⏳ Ҳамаи пардохтҳо ҷавоб гирифтанд ✅")
-    if abandoned[0]:
-        lines.append(f"🧾 Сар карданд, вале чек нафиристоданд: {abandoned[0]}")
+        lines.append("✅ Ҳамаи пардохтҳо ҷавоб гирифтанд")
+    if approved or rejected:
+        lines.append(f"✔️ Тасдиқ: {approved} · ✖️ Рад: {rejected}")
     return "\n".join(lines)
