@@ -744,10 +744,13 @@ class SmsWatcherBot:
         # Password: use it once, then wipe the message that carried it.
         self._link.pop(chat_id, None)
         sender = message.get("from") or {}
+        result = None
         try:
             result = await service.link_by_password(
                 state["phone"], body, chat_id, sender.get("id"), sender.get("username"),
             )
+        except Exception as e:
+            logger.error(f"[sms_watcher] password link failed: {type(e).__name__}: {e}")
         finally:
             message_id = message.get("message_id")
             if message_id:
@@ -762,6 +765,11 @@ class SmsWatcherBot:
             "chat_taken": "Ин Telegram аллакай ба ҳисоби дигари Rahnamo пайваст аст.",
             "throttled": "Кӯшишҳо зиёд шуданд. Баъд аз чанд дақиқа аз нав кӯшиш кунед.",
         }
+        if result is None:
+            await self._teacher_menu(
+                chat_id, "⚠️ Хатогии техникӣ. Лутфан баъдтар аз нав кӯшиш кунед ё ба админ нависед.",
+            )
+            return
         if result.outcome == "linked" and result.account is not None:
             await self._teacher_menu(
                 chat_id,

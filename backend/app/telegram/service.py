@@ -735,12 +735,19 @@ async def link_by_password(phone: str, password: str, chat_id: int,
         return PasswordLinkResult(outcome="bad_credentials")
 
     user_id = row[0]
-
-    if existing_owner is not None and existing_owner != user_id:
-        return PasswordLinkResult(outcome="chat_taken")
+    del existing_owner  # see below: a chat held by another account is moved
 
     async with async_session() as db:
         conn = await db.connection()
+        # chat_id is UNIQUE. A row of ANOTHER account holding this chat -
+        # live, or revoked and left behind - made the insert below fail
+        # with an IntegrityError, which the bot swallowed: the teacher saw
+        # their password vanish and nothing else. Whoever typed the right
+        # password here owns the new account and this chat, so the chat
+        # moves; the old account simply loses its Telegram link.
+        await conn.execute(text(
+            "DELETE FROM telegram_accounts WHERE chat_id = :c AND user_id <> :u"
+        ), {"c": chat_id, "u": user_id})
         await conn.execute(text(
             "INSERT INTO telegram_accounts "
             "(id, user_id, chat_id, telegram_user_id, username, "
