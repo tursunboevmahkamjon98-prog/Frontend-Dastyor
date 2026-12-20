@@ -1,0 +1,423 @@
+"""Teacher menu, tariffs, admin tools and broadcast support for the
+@Rahnamorahnamobot payment bot (app/telegram/sms_watcher.py).
+
+Kept out of sms_watcher.py so that file stays about one thing, the
+payment conversation, while the menu text, the promo maths and the small
+audience table live here.
+
+Everything a teacher sees is in Tajik, like the rest of this bot.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import text
+
+from app.database import async_session
+from app.logger import get_logger
+from app.telegram.texts import currency, fmt_somoni
+
+logger = get_logger(__name__)
+
+LANG = "tg"
+BOT_NAME = "sms_watcher"
+ADMIN_CONTACT_URL = "https://t.me/mahkamjon9898"
+SITE_URL = "https://rahnamo.tj"
+
+# --------------------------------------------------------------------
+# Teacher menu
+# --------------------------------------------------------------------
+
+T_TOPUP = "💰 Пур кардани баланс"
+T_TARIFFS = "🎁 Тарифҳо ва аксия"
+T_BALANCE = "💳 Баланси ман"
+T_HISTORY = "📜 Пардохтҳои ман"
+T_LINK = "🔗 Пайваст кардани ҳисоб"
+T_ADMIN = "💬 Админ"
+
+TEACHER_COMMANDS = [
+    ("start", "Менюи асосӣ"),
+    ("pay", "Пур кардани баланс"),
+    ("tariffs", "Тарифҳо ва аксияи солинавӣ"),
+    ("balance", "Баланси ман"),
+    ("history", "Пардохтҳои ман"),
+    ("cancel", "Бекор кардани амал"),
+]
+
+
+def teacher_keyboard(linked: bool) -> dict:
+    rows = [
+        [{"text": T_TOPUP}, {"text": T_TARIFFS}],
+        [{"text": T_BALANCE}, {"text": T_HISTORY}],
+        [{"text": T_ADMIN}] if linked else [{"text": T_LINK}, {"text": T_ADMIN}],
+    ]
+    return {
+        "keyboard": rows,
+        "resize_keyboard": True,
+        "is_persistent": True,
+        "input_field_placeholder": "Тугмаро интихоб кунед",
+    }
+
+
+def welcome_text(name: str | None) -> str:
+    hello = f"Салом, {name}! 👋" if name else "Салом! 👋"
+    return (
+        f"{hello}\n\n"
+        "Ин боти расмии Rahnamo аст. Дар ин ҷо шумо метавонед:\n"
+        "• балансатонро бо чек пур кунед,\n"
+        "• баланс ва пардохтҳои худро бинед,\n"
+        "• тарифҳо ва аксияи солинавиро бинед.\n\n"
+        "Тугмаҳои поёнро истифода баред."
+    )
+
+
+LINK_PROMPT = (
+    "Барои дидани баланс ва пардохтҳо, аввал ҳисоби Rahnamo-ро пайваст кунед.\n"
+    f"Тугмаи «{T_LINK}»-ро пахш кунед."
+)
+
+STATUS_LABEL = {
+    "awaiting_receipt": "⏳ Чек интизор аст",
+    "pending": "🕐 Дар тафтиш",
+    "needs_info": "❓ Маълумоти иловагӣ лозим",
+    "approved": "✅ Тасдиқ шуд",
+    "rejected": "❌ Рад шуд",
+    "cancelled": "🚫 Бекор шуд",
+}
+
+
+def history_text(requests) -> str:
+    if not requests:
+        return "Ҳоло пардохт надоред."
+    lines = ["📜 Пардохтҳои охирин:\n"]
+    for r in requests:
+        when = r.created_at.astimezone(DUSHANBE).strftime("%d.%m.%Y %H:%M") if r.created_at else "—"
+        amount = r.credited_dirams if r.status == "approved" and r.credited_dirams else r.requested_dirams
+        lines.append(
+            f"{STATUS_LABEL.get(r.status, r.status)} · {fmt_somoni(amount, LANG)} {currency(LANG)}\n"
+            f"   {r.public_code} · {when}"
+        )
+    return "\n".join(lines)
+
+
+# --------------------------------------------------------------------
+# Tariffs and the New Year promo
+# --------------------------------------------------------------------
+
+DUSHANBE = timezone(timedelta(hours=5))
+
+# Same three packages as the website's /dashboard/tariffs page.
+TARIFFS: list[tuple[int, int, int]] = [
+    # (somoni paid, materials, of which bonus)
+    (50, 55, 5),
+    (100, 110, 10),
+    (200, 220, 20),
+]
+
+# A fixed date, not "31 December of the current year": the latter would
+# quietly restart the promo every 1 January.
+PROMO_END = datetime(2026, 12, 31, 23, 59, 59, tzinfo=DUSHANBE)
+
+
+def promo_active(now: datetime | None = None) -> bool:
+    return (now or datetime.now(timezone.utc)) < PROMO_END
+
+
+def countdown_text(now: datetime | None = None) -> str:
+    left = PROMO_END - (now or datetime.now(timezone.utc))
+    total_min = max(0, int(left.total_seconds() // 60))
+    days, rem = divmod(total_min, 24 * 60)
+    hours, minutes = divmod(rem, 60)
+    return f"{days} рӯз {hours} соат {minutes} дақиқа"
+
+
+def tariff_by_somoni(somoni: int) -> tuple[int, int, int] | None:
+    return next((t for t in TARIFFS if t[0] == somoni), None)
+
+
+def tariff_label(somoni: int) -> str:
+    t = tariff_by_somoni(somoni)
+    if t is None:
+        return f"{somoni} сомонӣ"
+    paid, materials, bonus = t
+    if promo_active():
+        return f"{paid} сомонӣ → {materials} мавод (+{bonus} бонус)"
+    return f"{paid} сомонӣ → {materials - bonus} мавод"
+
+
+def tariffs_text(now: datetime | None = None) -> str:
+    lines = []
+    if promo_active(now):
+        lines.append("🎄 Аксияи солинавӣ!")
+        lines.append(f"То охири аксия: ⏰ {countdown_text(now)}\n")
+    else:
+        lines.append("🎁 Тарифҳо\n")
+    for paid, _materials, _bonus in TARIFFS:
+        lines.append(f"• {tariff_label(paid)}")
+    lines.append("\nТарифро интихоб кунед, пулро гузаронед ва чекро ҳамин ҷо фиристед.")
+    return "\n".join(lines)
+
+
+def tariffs_keyboard() -> dict:
+    return {"inline_keyboard": [
+        [{"text": tariff_label(paid), "callback_data": f"tariff:{paid}"}] for paid, _m, _b in TARIFFS
+    ]}
+
+
+def parse_start_payload(text_body: str) -> str | None:
+    """``/start tariff_50`` → ``tariff_50``. Telegram appends the deep-link
+    parameter to /start, separated by one space."""
+    parts = text_body.strip().split(maxsplit=1)
+    if len(parts) == 2 and parts[0] == "/start":
+        return parts[1].strip() or None
+    return None
+
+
+def tariff_from_payload(payload: str | None) -> int | None:
+    if not payload or not payload.startswith("tariff_"):
+        return None
+    try:
+        somoni = int(payload.removeprefix("tariff_"))
+    except ValueError:
+        return None
+    return somoni if tariff_by_somoni(somoni) else None
+
+
+# --------------------------------------------------------------------
+# Who has talked to this bot (the broadcast audience)
+# --------------------------------------------------------------------
+
+async def ensure_audience_table() -> None:
+    """Created here as well as in init_db, so the bot works even when it
+    starts before an API container that runs the new migration."""
+    async with async_session() as db:
+        await db.execute(text(
+            "CREATE TABLE IF NOT EXISTS telegram_bot_users ("
+            " bot VARCHAR(40) NOT NULL,"
+            " chat_id BIGINT NOT NULL,"
+            " username VARCHAR(64),"
+            " first_name VARCHAR(128),"
+            " first_seen_at TIMESTAMPTZ NOT NULL DEFAULT now(),"
+            " last_seen_at TIMESTAMPTZ NOT NULL DEFAULT now(),"
+            " blocked BOOLEAN NOT NULL DEFAULT FALSE,"
+            " PRIMARY KEY (bot, chat_id))"
+        ))
+        await db.commit()
+
+
+async def remember_chat(chat_id: int, username: str | None, first_name: str | None) -> None:
+    try:
+        async with async_session() as db:
+            await db.execute(text(
+                "INSERT INTO telegram_bot_users (bot, chat_id, username, first_name) "
+                "VALUES (:bot, :chat, :u, :f) "
+                "ON CONFLICT (bot, chat_id) DO UPDATE SET last_seen_at = now(), "
+                " blocked = FALSE, username = EXCLUDED.username, first_name = EXCLUDED.first_name"
+            ), {"bot": BOT_NAME, "chat": chat_id, "u": (username or "")[:64] or None,
+                "f": (first_name or "")[:128] or None})
+            await db.commit()
+    except Exception as e:  # never let bookkeeping break a conversation
+        logger.warning(f"[{BOT_NAME}] could not remember chat {chat_id}: {e}")
+
+
+async def audience(exclude: int | None = None) -> list[int]:
+    async with async_session() as db:
+        rows = (await db.execute(text(
+            "SELECT chat_id FROM telegram_bot_users WHERE bot = :bot AND blocked = FALSE "
+            "ORDER BY first_seen_at"
+        ), {"bot": BOT_NAME})).all()
+    return [r[0] for r in rows if r[0] != exclude]
+
+
+async def mark_blocked(chat_id: int) -> None:
+    async with async_session() as db:
+        await db.execute(text(
+            "UPDATE telegram_bot_users SET blocked = TRUE WHERE bot = :bot AND chat_id = :chat"
+        ), {"bot": BOT_NAME, "chat": chat_id})
+        await db.commit()
+
+
+async def new_users_since(since: datetime) -> int:
+    async with async_session() as db:
+        return (await db.execute(text(
+            "SELECT COUNT(*) FROM telegram_bot_users WHERE bot = :bot AND first_seen_at >= :since"
+        ), {"bot": BOT_NAME, "since": since})).scalar() or 0
+
+
+# --------------------------------------------------------------------
+# Daily report timing
+# --------------------------------------------------------------------
+
+DAILY_REPORT_HOUR = 21  # Dushanbe time
+DAILY_REPORT_STATE_KEY = "sms_watcher:daily_report_date"
+
+
+@dataclass
+class DailyDue:
+    due: bool
+    date_key: str
+
+
+def daily_report_due(last_sent: str | None, now: datetime | None = None) -> DailyDue:
+    local = (now or datetime.now(timezone.utc)).astimezone(DUSHANBE)
+    key = local.strftime("%Y-%m-%d")
+    return DailyDue(due=local.hour >= DAILY_REPORT_HOUR and last_sent != key, date_key=key)
+
+
+# --------------------------------------------------------------------
+# Admin report (week / month / daily)
+# --------------------------------------------------------------------
+
+# Table, label. Every material table has user_id and created_at.
+MATERIAL_TABLES = [
+    ("konspekts", "конспект"),
+    ("lectures", "лексия"),
+    ("tests", "тест"),
+    ("presentations", "презентатсия"),
+    ("practical_tasks", "амалӣ"),
+    ("varaqs", "варақ"),
+    ("games", "бозӣ"),
+]
+UNANSWERED_STATUSES = ("pending", "needs_info")
+
+
+def _somoni(dirams: int) -> str:
+    return f"{fmt_somoni(dirams, LANG)} {currency(LANG)}"
+
+
+def _hours(h: float) -> str:
+    if h < 1:
+        return f"{max(1, round(h * 60))} дақиқа"
+    if h < 48:
+        return f"{h:.1f} соат"
+    return f"{h / 24:.1f} рӯз"
+
+
+async def admin_report(days: int, label: str, now: datetime | None = None) -> str:
+    """The admin summary: users, activity, materials, money, and how many
+    payments are still waiting for an answer. ``days`` is the period the
+    "дар давра" numbers cover; "today" is always since local midnight."""
+    now = now or datetime.now(timezone.utc)
+    local = now.astimezone(DUSHANBE)
+    today = local.replace(hour=0, minute=0, second=0, microsecond=0)
+    week = now - timedelta(days=7)
+    month = now - timedelta(days=30)
+    period = now - timedelta(days=days)
+    p = {"today": today, "week": week, "month": month, "period": period,
+         "day_ago": now - timedelta(hours=24)}
+
+    async with async_session() as db:
+        async def one(sql: str, **extra):
+            return (await db.execute(text(sql), {**p, **extra})).one()
+
+        users = await one(
+            "SELECT COUNT(*),"
+            " COUNT(*) FILTER (WHERE created_at >= :today),"
+            " COUNT(*) FILTER (WHERE created_at >= :week),"
+            " COUNT(*) FILTER (WHERE created_at >= :month),"
+            " COUNT(*) FILTER (WHERE created_at >= :period),"
+            " COUNT(*) FILTER (WHERE last_seen_at >= :today),"
+            " COUNT(*) FILTER (WHERE last_seen_at >= :week),"
+            " COUNT(*) FILTER (WHERE last_seen_at >= :month),"
+            " COUNT(*) FILTER (WHERE is_premium) "
+            "FROM users"
+        )
+
+        materials: list[tuple[str, int, int]] = []
+        for table, name in MATERIAL_TABLES:
+            try:
+                row = await one(
+                    f"SELECT COUNT(*) FILTER (WHERE created_at >= :today),"
+                    f" COUNT(*) FILTER (WHERE created_at >= :period) FROM {table}"
+                )
+                materials.append((name, row[0], row[1]))
+            except Exception as e:  # a table missing on some deployment
+                logger.warning(f"[{BOT_NAME}] report: {table} skipped: {e}")
+                await db.rollback()
+
+        money = await one(
+            "SELECT COALESCE(SUM(amount_dirams) FILTER (WHERE created_at >= :today), 0),"
+            " COALESCE(SUM(amount_dirams) FILTER (WHERE created_at >= :period), 0),"
+            " COALESCE(SUM(amount_dirams), 0),"
+            " COUNT(DISTINCT user_id) FILTER (WHERE created_at >= :period) "
+            "FROM balance_transactions WHERE kind = 'topup'"
+        )
+        spent = await one(
+            "SELECT COALESCE(-SUM(amount_dirams), 0) FROM balance_transactions "
+            "WHERE kind = 'charge' AND created_at >= :period"
+        )
+
+        decided = await one(
+            "SELECT COUNT(*) FILTER (WHERE status = 'approved'),"
+            " COUNT(*) FILTER (WHERE status = 'rejected'),"
+            " AVG(EXTRACT(EPOCH FROM (decided_at - created_at)) / 3600) "
+            "FROM payment_requests WHERE decided_at >= :period"
+        )
+        waiting_bot = await one(
+            "SELECT COUNT(*),"
+            " COUNT(*) FILTER (WHERE created_at < :day_ago),"
+            " MIN(created_at) "
+            "FROM payment_requests WHERE status IN ('pending', 'needs_info')"
+        )
+        waiting_web = await one(
+            "SELECT COUNT(*),"
+            " COUNT(*) FILTER (WHERE created_at < :day_ago),"
+            " MIN(created_at) "
+            "FROM balance_topup_requests WHERE status = 'pending'"
+        )
+        abandoned = await one(
+            "SELECT COUNT(*) FROM payment_requests "
+            "WHERE status = 'awaiting_receipt' AND created_at >= :period"
+        )
+        bot_users = await one(
+            "SELECT COUNT(*), COUNT(*) FILTER (WHERE first_seen_at >= :period),"
+            " COUNT(*) FILTER (WHERE blocked) "
+            "FROM telegram_bot_users WHERE bot = :bot", bot=BOT_NAME,
+        )
+
+    total, new_today, new_week, new_month, new_period, act_today, act_week, act_month, premium = users
+    waiting = waiting_bot[0] + waiting_web[0]
+    waiting_old = waiting_bot[1] + waiting_web[1]
+    oldest = min((d for d in (waiting_bot[2], waiting_web[2]) if d is not None), default=None)
+    approved, rejected, avg_hours = decided
+    made_today = sum(m[1] for m in materials)
+    made_period = sum(m[2] for m in materials)
+    per_type = ", ".join(f"{name} {n}" for name, _t, n in materials if n)
+
+    lines = [
+        f"📊 {label} · {local.strftime('%d.%m.%Y %H:%M')}",
+        "",
+        f"👥 Корбарон: {total}",
+        f"   нав: имрӯз {new_today} · 7 рӯз {new_week} · 30 рӯз {new_month}",
+        f"🟢 Фаъол: имрӯз {act_today} · 7 рӯз {act_week} · 30 рӯз {act_month}",
+        f"⭐ Премиум: {premium}",
+        f"🤖 Дар бот: {bot_users[0]} (нав {bot_users[1]}, бот-ро бастанд {bot_users[2]})",
+        "",
+        f"📝 Мавод сохта шуд: имрӯз {made_today} · дар давра {made_period}",
+    ]
+    if per_type:
+        lines.append(f"   {per_type}")
+    lines += [
+        "",
+        f"💰 Даромад: имрӯз {_somoni(money[0])}",
+        f"   дар давра {_somoni(money[1])} ({money[3]} нафар) · ҳамагӣ {_somoni(money[2])}",
+        f"💸 Барои мавод харҷ шуд: {_somoni(spent[0])}",
+        "",
+        f"✅ Пардохт тасдиқ шуд: {approved} · ❌ рад шуд: {rejected}",
+    ]
+    if avg_hours is not None:
+        lines.append(f"⚡ Вақти миёнаи ҷавоб: {_hours(float(avg_hours))}")
+    if waiting:
+        age = _hours((now - oldest).total_seconds() / 3600) if oldest else "—"
+        lines.append(
+            f"⏳ Ба пардохт ҷавоб надодед: {waiting} "
+            f"(бот {waiting_bot[0]}, сомона {waiting_web[0]})"
+        )
+        lines.append(f"   аз 24 соат зиёд: {waiting_old} · кӯҳнатаринаш: {age}")
+    else:
+        lines.append("⏳ Ҳамаи пардохтҳо ҷавоб гирифтанд ✅")
+    if abandoned[0]:
+        lines.append(f"🧾 Сар карданд, вале чек нафиристоданд: {abandoned[0]}")
+    return "\n".join(lines)

@@ -36,6 +36,7 @@ from sqlalchemy import text
 from app.database import async_session
 from app.logger import get_logger
 from app.telegram import service, topup
+from app.telegram import watcher_extras as wx
 from app.telegram.api import TelegramApiError, TelegramClient, TelegramTransportError
 from app.telegram.config import get_telegram_settings
 from app.telegram.ocr import cross_check, extract_amount, extract_datetime_text, scan_receipt
@@ -49,9 +50,16 @@ LANG = "tg"
 LABEL_WEEK = "📊 Ҳафтагӣ"
 LABEL_MONTH = "📊 Моҳона"
 LABEL_TOPUP = "💰 Пур кардан"
+LABEL_PENDING = "📥 Дар интизор"
+LABEL_SEARCH = "🔎 Ҷустуҷӯи корбар"
+LABEL_BROADCAST = "📣 Паём ба ҳама"
 
 KEYBOARD = {
-    "keyboard": [[{"text": LABEL_WEEK}, {"text": LABEL_MONTH}], [{"text": LABEL_TOPUP}]],
+    "keyboard": [
+        [{"text": LABEL_WEEK}, {"text": LABEL_MONTH}],
+        [{"text": LABEL_TOPUP}, {"text": LABEL_PENDING}],
+        [{"text": LABEL_SEARCH}, {"text": LABEL_BROADCAST}],
+    ],
     "resize_keyboard": True,
     "is_persistent": True,
     "input_field_placeholder": "Матни SMS-и бонкро фиристед ё тугмаро пахш кунед",
@@ -61,6 +69,9 @@ CB_CREDIT_OK = "swcredit:ok"
 CB_CREDIT_NO = "swcredit:no"
 CB_PAY_OK = "swpay:ok"
 CB_PAY_NO = "swpay:no"
+CB_BROADCAST_OK = "swbc:ok"
+CB_BROADCAST_NO = "swbc:no"
+CB_USER_TOPUP = "swuser:topup"
 
 _RECEIPTS_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "uploads", "receipts")
 _RECEIPT_MAX_DIM = 2000
@@ -228,6 +239,12 @@ class SmsWatcherBot:
         # user, not just the trusted sender). Separate from self._topup,
         # which is the trusted admin's "credit someone else" flow.
         self._selftopup: dict[int, dict] = {}
+        # Teacher linking their Rahnamo account (phone, then password).
+        self._link: dict[int, dict] = {}
+        # Trusted admin waiting to type a search query or a broadcast text.
+        self._admin_mode: dict[int, dict] = {}
+        # Broadcast texts waiting for the admin's confirm tap, by key.
+        self._broadcasts: dict[str, str] = {}
 
     def request_stop(self) -> None:
         self._stopping.set()
@@ -375,13 +392,60 @@ class SmsWatcherBot:
 
     # -- self-serve top-up: any ordinary teacher, not just the trusted id --
 
-    async def _start_self_topup(self, chat_id: int) -> None:
-        self._selftopup[chat_id] = {"stage": "id"}
+    async def _start_self_topup(self, chat_id: int, preset_somoni: int | None = None) -> None:
+        """Start the teacher's top-up. A linked chat skips the "who are you"
+        step; a tariff (from the menu or a website deep link) skips the
+        amount step."""
+        state: dict = {"stage": "id"}
+        if preset_somoni is not None:
+            state["preset_dirams"] = preset_somoni * 100
+            state["tariff"] = preset_somoni
+        self._selftopup[chat_id] = state
+
+        account = await service.account_for_chat(chat_id)
+        found = await topup.find_user(account.user_id) if account else None
+        if found is not None:
+            state["user"] = found
+            await self._after_user_known(chat_id)
+            return
+
+        intro = f"Тариф: {wx.tariff_label(preset_somoni)}\n\n" if preset_somoni else ""
         await self.client.send_message(
             chat_id,
-            "Рақами телефонатонро, ки бо он дар Rahnamo сабти ном кардаед, нависед "
-            "(масалан: 928415552). Ё Rahnamo ID-и худро (масалан #123456):",
+            intro + "Рақами телефонатонро, ки бо он дар Rahnamo сабти ном кардаед, нависед "
+            "(масалан: 928415552). Ё Rahnamo ID-и худро (масалан #123456).\n\nБекор кардан: /cancel",
         )
+
+    async def _pay_instructions_block(self) -> str:
+        try:
+            info = (await service.get_pay_instructions() or "").strip()
+        except Exception as e:
+            logger.warning(f"[sms_watcher] could not read pay instructions: {e}")
+            info = ""
+        return f"\n\nМаълумот барои пардохт:\n{info}" if info else ""
+
+    async def _after_user_known(self, chat_id: int) -> None:
+        state = self._selftopup.get(chat_id)
+        if state is None:
+            return
+        found = state["user"]
+        hello = (
+            f"Хуш омадед, {found.full_name}! Ҳозирги баланс: "
+            f"{fmt_somoni(found.balance_dirams, LANG)} {currency(LANG)}."
+        )
+        if state.get("preset_dirams"):
+            state["declared_dirams"] = state["preset_dirams"]
+            state["stage"] = "receipt"
+            await self.client.send_message(
+                chat_id,
+                f"{hello}\n\nТариф: {wx.tariff_label(state['tariff'])}\n"
+                f"Маблағ: {fmt_somoni(state['preset_dirams'], LANG)} {currency(LANG)}"
+                + await self._pay_instructions_block()
+                + "\n\nПас аз гузаронидан, чекро (расм ё PDF) ҳамин ҷо фиристед.",
+            )
+            return
+        state["stage"] = "amount"
+        await self.client.send_message(chat_id, f"{hello}\n\nЧанд сомонӣ гузоштед? (рақам нависед)")
 
     async def handle_self_topup_message(self, chat_id: int, message: dict) -> bool:
         """Returns True if this message belonged to an in-progress self-topup
@@ -409,13 +473,7 @@ class SmsWatcherBot:
                 )
                 return True
             state["user"] = found
-            state["stage"] = "amount"
-            await self.client.send_message(
-                chat_id,
-                f"Хуш омадед, {found.full_name}! Ҳозирги баланс: "
-                f"{fmt_somoni(found.balance_dirams, LANG)} {currency(LANG)}.\n\n"
-                "Чанд сомонӣ гузоштед? (рақам нависед)",
-            )
+            await self._after_user_known(chat_id)
             return True
 
         if stage == "amount":
@@ -430,7 +488,11 @@ class SmsWatcherBot:
                 return True
             state["declared_dirams"] = check.dirams
             state["stage"] = "receipt"
-            await self.client.send_message(chat_id, "Хуб. Акнун чеки интиқолро (расм ё PDF) фиристед.")
+            await self.client.send_message(
+                chat_id,
+                "Хуб." + await self._pay_instructions_block()
+                + "\n\nАкнун чеки интиқолро (расм ё PDF) фиристед.",
+            )
             return True
 
         if stage == "receipt":
@@ -518,17 +580,20 @@ class SmsWatcherBot:
         )
 
         self._selftopup.pop(chat_id, None)
+        linked = await service.account_for_chat(chat_id) is not None
         await self.client.send_message(
             chat_id,
             f"Дархости шумо ({request.public_code}) қабул шуд ва барои тафтиш фиристода шуд. "
             "Пас аз тасдиқ баланс пур мешавад.",
+            reply_markup=wx.teacher_keyboard(linked),
         )
 
         caption = (
             f"🔔 Дархости нави пур кардан (бот): {request.public_code}\n"
             f"Корбар: {user.full_name} (#{user.short_id or '—'})\n"
             f"Маблағ: {fmt_somoni(dirams, LANG)} {currency(LANG)}\n"
-            f"OCR фиристанда: {scan.sender or '—'}\n"
+            + (f"🎁 Тариф: {wx.tariff_label(state['tariff'])}\n" if state.get("tariff") else "")
+            + f"OCR фиристанда: {scan.sender or '—'}\n"
             f"OCR қабулкунанда: {scan.recipient or '—'}\n"
             f"Сана дар чек: {scan.paid_at_text or '—'}\n"
             f"Эътимод: {scan.confidence}%"
@@ -593,6 +658,307 @@ class SmsWatcherBot:
             except Exception as e:
                 logger.warning(f"[sms_watcher] could not notify depositor after rejection: {e}")
 
+    # -- teacher menu ------------------------------------------------------
+
+    async def _teacher_menu(self, chat_id: int, text_body: str | None = None) -> None:
+        account = await service.account_for_chat(chat_id)
+        await self.client.send_message(
+            chat_id,
+            text_body or wx.welcome_text(account.full_name if account else None),
+            reply_markup=wx.teacher_keyboard(account is not None),
+        )
+
+    async def _show_balance(self, chat_id: int) -> None:
+        account = await service.account_for_chat(chat_id)
+        if account is None:
+            await self._teacher_menu(chat_id, wx.LINK_PROMPT)
+            return
+        balance = await service.current_balance_dirams(account.user_id)
+        open_req = await service.open_request_for_user(account.user_id)
+        lines = [
+            f"💳 {account.full_name} (#{account.short_id or '—'})",
+            f"Баланс: {fmt_somoni(balance, LANG)} {currency(LANG)}",
+        ]
+        if open_req is not None:
+            lines.append(
+                f"\n{wx.STATUS_LABEL.get(open_req.status, open_req.status)}: {open_req.public_code} · "
+                f"{fmt_somoni(open_req.requested_dirams, LANG)} {currency(LANG)}"
+            )
+        await self.client.send_message(chat_id, "\n".join(lines), reply_markup=wx.teacher_keyboard(True))
+
+    async def _show_history(self, chat_id: int) -> None:
+        account = await service.account_for_chat(chat_id)
+        if account is None:
+            await self._teacher_menu(chat_id, wx.LINK_PROMPT)
+            return
+        requests = await service.list_requests(account.user_id, limit=8)
+        await self.client.send_message(chat_id, wx.history_text(requests), reply_markup=wx.teacher_keyboard(True))
+
+    async def _show_tariffs(self, chat_id: int) -> None:
+        await self.client.send_message(chat_id, wx.tariffs_text(), reply_markup=wx.tariffs_keyboard())
+
+    async def _contact_admin(self, chat_id: int) -> None:
+        await self.client.send_message(
+            chat_id,
+            "Агар савол ё мушкилӣ бошад, ба админ нависед:",
+            reply_markup={"inline_keyboard": [
+                [{"text": "💬 Навиштан ба админ", "url": wx.ADMIN_CONTACT_URL}],
+                [{"text": "🌐 Сомонаи Rahnamo", "url": wx.SITE_URL}],
+            ]},
+        )
+
+    async def _start_link(self, chat_id: int) -> None:
+        if await service.account_for_chat(chat_id) is not None:
+            await self._teacher_menu(chat_id, "Ҳисоби шумо аллакай пайваст аст ✅")
+            return
+        self._link[chat_id] = {"stage": "phone"}
+        await self.client.send_message(
+            chat_id,
+            "Рақами телефонеро, ки бо он дар Rahnamo сабти ном кардаед, нависед (масалан: 928415552).\n\n"
+            "Бекор кардан: /cancel",
+            reply_markup={"remove_keyboard": True},
+        )
+
+    async def _handle_link_step(self, chat_id: int, message: dict) -> None:
+        state = self._link.get(chat_id)
+        if state is None:
+            return
+        body = (message.get("text") or "").strip()
+        if body.lower() in ("/cancel", "бекор", "cancel"):
+            self._link.pop(chat_id, None)
+            await self._teacher_menu(chat_id, "Бекор карда шуд.")
+            return
+        if not body:
+            return
+
+        if state["stage"] == "phone":
+            state["phone"] = body
+            state["stage"] = "password"
+            await self.client.send_message(
+                chat_id,
+                "Акнун пароли Rahnamo-ро нависед.\n"
+                "🔒 Паём бо парол фавран аз чат нест карда мешавад ва дар ҳеҷ ҷо нигоҳ дошта намешавад.",
+            )
+            return
+
+        # Password: use it once, then wipe the message that carried it.
+        self._link.pop(chat_id, None)
+        sender = message.get("from") or {}
+        try:
+            result = await service.link_by_password(
+                state["phone"], body, chat_id, sender.get("id"), sender.get("username"),
+            )
+        finally:
+            message_id = message.get("message_id")
+            if message_id:
+                try:
+                    await self.client.delete_message(chat_id, message_id)
+                except Exception as e:
+                    logger.warning(f"[sms_watcher] could not delete password message: {e}")
+
+        replies = {
+            "bad_credentials": "Рақам ё парол нодуруст аст. Аз нав кӯшиш кунед.",
+            "bad_phone": "Рақами телефон нодуруст аст. Масалан: 928415552",
+            "chat_taken": "Ин Telegram аллакай ба ҳисоби дигари Rahnamo пайваст аст.",
+            "throttled": "Кӯшишҳо зиёд шуданд. Баъд аз чанд дақиқа аз нав кӯшиш кунед.",
+        }
+        if result.outcome == "linked" and result.account is not None:
+            await self._teacher_menu(
+                chat_id,
+                f"✅ Ҳисоб пайваст шуд: {result.account.full_name} (#{result.account.short_id or '—'}).\n"
+                "Акнун баланс ва пардохтҳоятонро дида метавонед.",
+            )
+            return
+        await self._teacher_menu(chat_id, replies.get(result.outcome, "Пайваст кардан нашуд."))
+
+    async def _redeem_link(self, chat_id: int, payload: str, sender: dict) -> bool:
+        """A website "connect Telegram" token or 6-digit code given via /start."""
+        is_code = payload.isdigit() and len(payload) == 6
+        if not is_code and len(payload) < 20:
+            return False
+        result = await service.redeem_link_token(payload, chat_id, sender.get("id"), sender.get("username"))
+        if result.outcome in ("linked", "already_linked") and result.account is not None:
+            await self._teacher_menu(chat_id, f"✅ Ҳисоб пайваст шуд: {result.account.full_name}.")
+        else:
+            await self._teacher_menu(chat_id, "Ин рамзи пайвасткунӣ кор намекунад ё мӯҳлаташ гузаштааст.")
+        return True
+
+    async def _handle_teacher_message(self, chat_id: int, message: dict) -> None:
+        body = (message.get("text") or "").strip()
+        sender = message.get("from") or {}
+
+        if body.startswith("/start"):
+            payload = wx.parse_start_payload(body)
+            somoni = wx.tariff_from_payload(payload)
+            if somoni is not None:
+                await self._start_self_topup(chat_id, preset_somoni=somoni)
+                return
+            if payload and await self._redeem_link(chat_id, payload, sender):
+                return
+            await self._teacher_menu(chat_id)
+            return
+
+        if body in (wx.T_TOPUP, "/pay", "/topup"):
+            await self._start_self_topup(chat_id)
+        elif body in (wx.T_TARIFFS, "/tariffs"):
+            await self._show_tariffs(chat_id)
+        elif body in (wx.T_BALANCE, "/balance"):
+            await self._show_balance(chat_id)
+        elif body in (wx.T_HISTORY, "/history"):
+            await self._show_history(chat_id)
+        elif body in (wx.T_LINK, "/link"):
+            await self._start_link(chat_id)
+        elif body in (wx.T_ADMIN, "/admin", "/help"):
+            await self._contact_admin(chat_id)
+        elif message.get("photo") or message.get("document"):
+            await self._teacher_menu(
+                chat_id, f"Барои фиристодани чек аввал тугмаи «{wx.T_TOPUP}»-ро пахш кунед.",
+            )
+        else:
+            await self._teacher_menu(chat_id, "Лутфан яке аз тугмаҳои поёнро интихоб кунед.")
+
+    # -- admin tools -------------------------------------------------------
+
+    async def _show_pending(self, chat_id: int) -> None:
+        reviews = await service.list_pending_reviews(limit=10)
+        if not reviews:
+            await self.client.send_message(chat_id, "Ҳеҷ дархост дар интизор нест ✅", reply_markup=KEYBOARD)
+            return
+        total = await service.count_pending_reviews()
+        await self.client.send_message(
+            chat_id, f"📥 Дар интизор: {total} (охирин {len(reviews)} нишон дода мешавад)", reply_markup=KEYBOARD,
+        )
+        for r in reviews:
+            caption = (
+                f"{r.public_code} · {r.full_name} (#{r.short_id or '—'})\n"
+                f"Маблағ: {fmt_somoni(r.requested_dirams, LANG)} {currency(LANG)}\n"
+                f"Вақт: {r.age_hours():.0f} соат пеш · Эътимоди OCR: {r.ocr_confidence}%"
+                + (f"\n⚠️ {', '.join(r.ocr_warnings)}" if r.ocr_warnings else "")
+            )
+            keyboard = {"inline_keyboard": [[
+                {"text": "✅ Тасдиқ", "callback_data": f"{CB_PAY_OK}:{r.id}"},
+                {"text": "❌ Рад", "callback_data": f"{CB_PAY_NO}:{r.id}"},
+            ]]}
+            await self._send_receipt(chat_id, r.receipt_path, r.receipt_mime, caption, keyboard)
+
+    async def _send_receipt(self, chat_id: int, receipt_path: str | None, mime: str | None,
+                            caption: str, keyboard: dict) -> None:
+        local = None
+        if receipt_path and receipt_path.startswith("/uploads/receipts/"):
+            local = os.path.join(_RECEIPTS_DIR, os.path.basename(receipt_path))
+        if local and os.path.isfile(local):
+            is_pdf = (mime == "application/pdf") or local.endswith(".pdf")
+            try:
+                with open(local, "rb") as fh:
+                    raw = fh.read()
+                await self.client.call(
+                    "sendDocument" if is_pdf else "sendPhoto",
+                    {"chat_id": chat_id, "caption": caption, "reply_markup": keyboard},
+                    files={"document" if is_pdf else "photo": (
+                        os.path.basename(local), raw, "application/pdf" if is_pdf else "image/png"
+                    )},
+                )
+                return
+            except Exception as e:
+                logger.warning(f"[sms_watcher] could not send receipt file: {e}")
+        link = f"\nЧек: {_SITE_BASE_URL}{receipt_path}" if receipt_path else "\nЧек: —"
+        await self.client.send_message(chat_id, caption + link, reply_markup=keyboard)
+
+    async def _admin_search(self, chat_id: int, query: str) -> None:
+        found = await topup.find_user(query)
+        if found is None:
+            candidates = await topup.search_users(query)
+            if len(candidates) == 1:
+                found = candidates[0]
+            elif candidates:
+                lines = "\n".join(
+                    f"#{c.short_id or '—'} · {c.full_name} ({fmt_somoni(c.balance_dirams, LANG)} {currency(LANG)})"
+                    for c in candidates
+                )
+                await self.client.send_message(
+                    chat_id, f"Якчанд корбар ёфт шуд, ID-ро нависед:\n{lines}", reply_markup=KEYBOARD,
+                )
+                self._admin_mode[chat_id] = {"mode": "search"}
+                return
+        if found is None:
+            await self.client.send_message(chat_id, f"«{query}» ёфт нашуд.", reply_markup=KEYBOARD)
+            return
+
+        requests = await service.list_requests(found.user_id, limit=5)
+        await self.client.send_message(
+            chat_id,
+            f"👤 {found.full_name} (#{found.short_id or '—'})\n"
+            f"Баланс: {fmt_somoni(found.balance_dirams, LANG)} {currency(LANG)}\n"
+            f"Telegram: {'пайваст ✅' if found.chat_id else 'пайваст нест'}\n\n"
+            + wx.history_text(requests),
+            reply_markup={"inline_keyboard": [[
+                {"text": "💰 Пур кардан", "callback_data": f"{CB_USER_TOPUP}:{found.user_id}"},
+            ]]},
+        )
+
+    async def _prepare_broadcast(self, chat_id: int, body: str) -> None:
+        people = await wx.audience(exclude=chat_id)
+        key = topup.new_idempotency_key()
+        self._broadcasts[key] = body
+        await self.client.send_message(
+            chat_id,
+            f"Пешнамоиш:\n\n{body}\n\n— — —\nҚабулкунандагон: {len(people)} нафар. Фиристам?",
+            reply_markup={"inline_keyboard": [[
+                {"text": "✅ Фиристодан", "callback_data": f"{CB_BROADCAST_OK}:{key}"},
+                {"text": "❌ Бекор", "callback_data": f"{CB_BROADCAST_NO}:{key}"},
+            ]]},
+        )
+
+    async def _run_broadcast(self, admin_chat: int, body: str) -> None:
+        people = await wx.audience(exclude=admin_chat)
+        sent = failed = 0
+        for target in people:
+            if self._stopping.is_set():
+                break
+            try:
+                await self.client.send_message(target, body)
+                sent += 1
+            except TelegramApiError as e:
+                failed += 1
+                if e.status == 403:  # the user blocked the bot
+                    await wx.mark_blocked(target)
+            except Exception:
+                failed += 1
+            await asyncio.sleep(0.05)  # well under Telegram's ~30 msg/s limit
+        await self.client.send_message(
+            admin_chat, f"📣 Паём фиристода шуд: {sent} нафар. Нарасид: {failed}.", reply_markup=KEYBOARD,
+        )
+
+    async def _handle_admin_mode(self, chat_id: int, body: str) -> None:
+        state = self._admin_mode.pop(chat_id, None)
+        if state is None:
+            return
+        if body.lower() in ("/cancel", "бекор", "cancel"):
+            await self.client.send_message(chat_id, "Бекор карда шуд.", reply_markup=KEYBOARD)
+            return
+        if state["mode"] == "search":
+            await self._admin_search(chat_id, body)
+        elif state["mode"] == "broadcast":
+            await self._prepare_broadcast(chat_id, body)
+
+    async def _daily_report_loop(self) -> None:
+        """Every evening (21:00 Dushanbe) send the trusted admin the day's
+        numbers. The sent date is stored, so a restart neither repeats nor
+        skips the report."""
+        while not self._stopping.is_set():
+            try:
+                last = await service.get_state(wx.DAILY_REPORT_STATE_KEY)
+                due = wx.daily_report_due(last)
+                if due.due:
+                    report = await wx.admin_report(1, "Ҳисоботи рӯзона")
+                    await self.client.send_message(
+                        self.settings.TELEGRAM_SMS_WATCHER_TRUSTED_ID, report, reply_markup=KEYBOARD,
+                    )
+                    await service.set_state(wx.DAILY_REPORT_STATE_KEY, due.date_key)
+            except Exception as e:
+                logger.warning(f"[sms_watcher] daily report failed: {e}")
+            await self._sleep(300)
+
     async def handle_callback(self, callback: dict) -> None:
         sender = callback.get("from") or {}
         sender_id = sender.get("id")
@@ -605,6 +971,15 @@ class SmsWatcherBot:
 
         # Self-serve top-up callbacks: open to ANY sender, since these are
         # the ordinary-teacher flow, not the admin one.
+        if data.startswith("tariff:"):
+            await self.client.call("answerCallbackQuery", {"callback_query_id": callback_id})
+            try:
+                somoni = int(data.split(":", 1)[1])
+            except ValueError:
+                return
+            if wx.tariff_by_somoni(somoni):
+                await self._start_self_topup(chat_id, preset_somoni=somoni)
+            return
         if data == "selftopup:start":
             await self.client.call("answerCallbackQuery", {"callback_query_id": callback_id})
             await self._start_self_topup(chat_id)
@@ -639,6 +1014,26 @@ class SmsWatcherBot:
             await self._do_approve_self_topup(callback_id, data.rsplit(":", 1)[-1], chat_id)
         elif data.startswith(CB_PAY_NO + ":"):
             await self._do_reject_self_topup(callback_id, data.rsplit(":", 1)[-1], chat_id)
+        elif data.startswith(CB_BROADCAST_OK + ":") or data.startswith(CB_BROADCAST_NO + ":"):
+            await self.client.call("answerCallbackQuery", {"callback_query_id": callback_id})
+            body = self._broadcasts.pop(data.rsplit(":", 1)[-1], None)
+            if body is None:
+                await self.client.send_message(chat_id, "Ин паём аллакай фиристода ё бекор шудааст.", reply_markup=KEYBOARD)
+            elif data.startswith(CB_BROADCAST_NO + ":"):
+                await self.client.send_message(chat_id, "Бекор карда шуд.", reply_markup=KEYBOARD)
+            else:
+                await self.client.send_message(chat_id, "📣 Фиристодан сар шуд...", reply_markup=KEYBOARD)
+                asyncio.create_task(self._run_broadcast(chat_id, body))
+        elif data.startswith(CB_USER_TOPUP + ":"):
+            await self.client.call("answerCallbackQuery", {"callback_query_id": callback_id})
+            found = await topup.find_user(data.rsplit(":", 1)[-1])
+            if found is None:
+                await self.client.send_message(chat_id, "Корбар ёфт нашуд.", reply_markup=KEYBOARD)
+                return
+            self._topup[chat_id] = {"stage": "amount", "user": found}
+            await self.client.send_message(
+                chat_id, f"{found.full_name}: чанд сомонӣ гузаронам? (рақам нависед)", reply_markup=KEYBOARD,
+            )
 
     async def handle_update(self, update: dict) -> None:
         if "callback_query" in update:
@@ -659,38 +1054,57 @@ class SmsWatcherBot:
         # checked before the trusted-id gate, since every such sender is by
         # definition not the trusted admin. Takes photo/document messages
         # too (the receipt step), not just text.
+        if chat.get("type", "private") != "private":
+            return
+        await wx.remember_chat(chat_id, sender.get("username"), sender.get("first_name"))
+
         if chat_id in self._selftopup:
             await self.handle_self_topup_message(chat_id, message)
             return
+        if chat_id in self._link:
+            await self._handle_link_step(chat_id, message)
+            return
 
         if sender_id != self.settings.TELEGRAM_SMS_WATCHER_TRUSTED_ID:
-            logger.info(f"[sms_watcher] untrusted id {sender_id} messaged the bot, sent them the redirect card")
-            await self.client.send_message(
-                chat_id,
-                "Ин бот шахсист ва барои тафтиши пардохтҳо истифода мешавад.\n\n"
-                "Барои пур кардани баланси худ, яке аз вариантҳои зеринро интихоб кунед.",
-                reply_markup={
-                    "inline_keyboard": [
-                        [{"text": "💰 Аз ин ҷо пур кунам", "callback_data": "selftopup:start"}],
-                        [{"text": "🌐 Сомона — пур кардани баланс", "url": "https://rahnamo.tj/dashboard/billing"}],
-                        [{"text": "💬 Бо админ алоқа гирифтан", "url": "https://t.me/mahkamjon9898"}],
-                    ],
-                },
-            )
+            await self._handle_teacher_message(chat_id, message)
             return
         if not text_body.strip():
             return
 
         stripped = text_body.strip()
 
+        if chat_id in self._admin_mode:
+            await self._handle_admin_mode(chat_id, stripped)
+            return
+
+        if stripped == LABEL_PENDING or stripped == "/pending":
+            await self._show_pending(chat_id)
+            return
+        if stripped == LABEL_SEARCH or stripped == "/find":
+            self._admin_mode[chat_id] = {"mode": "search"}
+            await self.client.send_message(
+                chat_id, "ID (#123456), рақами телефон ё номро нависед. Бекор: /cancel", reply_markup=KEYBOARD,
+            )
+            return
+        if stripped == LABEL_BROADCAST or stripped == "/broadcast":
+            self._admin_mode[chat_id] = {"mode": "broadcast"}
+            count = len(await wx.audience(exclude=chat_id))
+            await self.client.send_message(
+                chat_id,
+                f"Матни паёмро нависед — он ба ҳамаи {count} корбари бот фиристода мешавад.\n"
+                "Пеш аз фиристодан пешнамоиш нишон дода мешавад. Бекор: /cancel",
+                reply_markup=KEYBOARD,
+            )
+            return
+
         if chat_id in self._topup:
             await self._handle_topup_step(chat_id, text_body)
             return
 
         if stripped in (LABEL_WEEK, "/stats_week"):
-            reply = await _period_stats_text(7, "Ҳисоботи 7-рӯза")
+            reply = await wx.admin_report(7, "Ҳисоботи ҳафтагӣ")
         elif stripped in (LABEL_MONTH, "/stats_month"):
-            reply = await _period_stats_text(30, "Ҳисоботи 30-рӯза")
+            reply = await wx.admin_report(30, "Ҳисоботи моҳона")
         elif stripped in (LABEL_TOPUP, "/topup"):
             self._topup[chat_id] = {"stage": "user"}
             await self.client.send_message(
@@ -752,7 +1166,13 @@ class SmsWatcherBot:
         try:
             me = await self.client.call("getMe")
             logger.info(f"SMS watcher bot online: @{me.get('username')}")
-            await self._poll()
+            await wx.ensure_audience_table()
+            await self.client.set_my_commands(wx.TEACHER_COMMANDS)
+            report_task = asyncio.create_task(self._daily_report_loop())
+            try:
+                await self._poll()
+            finally:
+                report_task.cancel()
         finally:
             await self.client.aclose()
 

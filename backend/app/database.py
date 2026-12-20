@@ -346,6 +346,21 @@ async def init_db():
             "ON payment_requests (receipt_hash) WHERE receipt_hash IS NOT NULL"
         ))
 
+        # Everyone who has written to the payment bot: its broadcast
+        # audience (app/telegram/watcher_extras.py creates it too, in case
+        # the bot starts before this migration has run).
+        await conn.execute(text(
+            "CREATE TABLE IF NOT EXISTS telegram_bot_users ("
+            " bot VARCHAR(40) NOT NULL,"
+            " chat_id BIGINT NOT NULL,"
+            " username VARCHAR(64),"
+            " first_name VARCHAR(128),"
+            " first_seen_at TIMESTAMPTZ NOT NULL DEFAULT now(),"
+            " last_seen_at TIMESTAMPTZ NOT NULL DEFAULT now(),"
+            " blocked BOOLEAN NOT NULL DEFAULT FALSE,"
+            " PRIMARY KEY (bot, chat_id))"
+        ))
+
         # One active grant per Telegram id, and one per Rahnamo account.
         # Partial so revoked rows stay as history and a pending grant
         # (NULL telegram id) does not collide with another pending one.
