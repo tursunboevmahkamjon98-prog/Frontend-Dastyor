@@ -17,6 +17,10 @@ export interface BookLibraryItem {
   grade_hint: string | null;
   category?: "book" | "other";
   doc_type?: "guide" | "plan" | "instruction" | "regulation" | "standard" | "test" | "admin" | "misc" | null;
+  // Public catalog only: the subject as a SUBJECTS label, and what kind of
+  // material it is (a teacher's guide / lesson notes / the textbook itself).
+  subject_label?: string | null;
+  kind?: "textbook" | "guide" | "konspekt" | "test" | "plan";
 }
 
 export interface BookGenerateBody extends GenerateAllBody {

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { ArrowUpRight } from "lucide-react";
 import LocaleSwitcher from "@/components/LocaleSwitcher";
 import { useT } from "@/lib/i18n";
@@ -9,9 +10,16 @@ import { NAV_LINKS } from "./constants";
 import SnowEdge from "@/components/winter/SnowEdge";
 import SnowCorner from "@/components/winter/SnowCorner";
 
+const ACTIVE_LINK =
+  "whitespace-nowrap rounded-full bg-primary px-3.5 py-2.5 text-sm font-semibold text-white shadow-[0_3px_0_0_var(--color-primary-dark),0_8px_18px_-10px_rgba(220,38,38,0.75)] transition hover:-translate-y-0.5";
+const IDLE_LINK =
+  "whitespace-nowrap rounded-full px-2.5 py-2.5 text-sm font-medium text-text-secondary transition hover:bg-primary-50 hover:text-primary-dark";
+
 export default function Header() {
   const t = useT();
   const { user, loading } = useAuth();
+  const pathname = usePathname();
+  const onHome = pathname === "/";
 
   return (
     <header className="sticky top-0 z-30 border-b border-border-light/60 bg-background/75 backdrop-blur-xl">
@@ -24,20 +32,23 @@ export default function Header() {
         <nav className="col-span-2 row-start-2 hidden w-full items-center justify-center gap-0.5 rounded-full border border-white/90 bg-white/55 p-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_8px_24px_-16px_rgba(41,19,21,0.28)] backdrop-blur-xl md:flex xl:col-span-1 xl:row-start-auto xl:w-auto" aria-label={t("landing.nav.home")}>
           <Link
             href="/"
-            aria-current="page"
-            className="whitespace-nowrap rounded-full bg-primary px-3.5 py-2.5 text-sm font-semibold text-white shadow-[0_3px_0_0_var(--color-primary-dark),0_8px_18px_-10px_rgba(220,38,38,0.75)] transition hover:-translate-y-0.5"
+            aria-current={onHome ? "page" : undefined}
+            className={onHome ? ACTIVE_LINK : IDLE_LINK}
           >
             {t("landing.nav.home")}
           </Link>
-          {NAV_LINKS.map((l) => (
-            <a
-              key={l.href}
-              href={l.href}
-              className="whitespace-nowrap rounded-full px-2.5 py-2.5 text-sm font-medium text-text-secondary transition hover:bg-primary-50 hover:text-primary-dark"
-            >
-              {t(l.label)}
-            </a>
-          ))}
+          {NAV_LINKS.map((l) => {
+            const isPage = l.href.startsWith("/");
+            const active = isPage && pathname === l.href;
+            // "#features" etc. are sections of the home page; from any other
+            // page they must point back to it, not to a missing anchor here.
+            const href = isPage || onHome ? l.href : `/${l.href}`;
+            return (
+              <a key={l.href} href={href} aria-current={active ? "page" : undefined} className={active ? ACTIVE_LINK : IDLE_LINK}>
+                {t(l.label)}
+              </a>
+            );
+          })}
         </nav>
         <div className="flex shrink-0 items-center justify-self-end gap-1.5 sm:gap-3">
           <LocaleSwitcher />
