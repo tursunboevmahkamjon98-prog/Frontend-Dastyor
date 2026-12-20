@@ -49,7 +49,7 @@ from app.export_builder import (
     build_presentation_pptx, build_konspekt_pdf, build_lecture_pdf, build_test_pdf, build_presentation_pdf,
     build_practical_pdf, build_varaq_pdf, _PRACTICAL_UI,
 )
-from app import limits, pptx_pdf, book_sources, book_library, book_topics
+from app import limits, pptx_pdf, book_sources, book_library, book_topics, library_sync
 from app.security import enforce_user_quota
 from app.logger import get_logger
 from app.i18n import get_message
@@ -1498,7 +1498,6 @@ async def get_book_library_topics(
     return await book_topics.get_topics(db, book_id)
 
 
-_LIBRARY_COVER_CACHE_DIR = Path(__file__).resolve().parent.parent.parent / ".cache" / "library_covers"
 
 _VIEWABLE_MEDIA_TYPES = {
     "pdf": "application/pdf",
@@ -1518,7 +1517,18 @@ def _library_resource_out(row: LibraryResource) -> dict:
         "grade_hint": row.grade,
         "category": row.category,
         "doc_type": row.doc_type,
+        # The subject as the label the frontend's SUBJECTS list uses (so it
+        # can localise it), and a guide/konspekt/textbook tag.
+        "subject_label": _SUBJECT_LABEL_BY_SLUG.get(row.subject or ""),
+        "kind": book_library.resource_kind(row.title),
     }
+
+
+# First label per slug: SUBJECT_BUCKETS lists the frontend's canonical
+# label for each subject before its alternate-language aliases.
+_SUBJECT_LABEL_BY_SLUG: dict[str, str] = {}
+for _label, _slug in book_library.SUBJECT_BUCKETS.items():
+    _SUBJECT_LABEL_BY_SLUG.setdefault(_slug, _label)
 
 
 @router.get("/public/books")
@@ -1545,6 +1555,21 @@ async def list_public_books(
                 (LibraryResource.grade == wanted_grade) | (LibraryResource.grade.is_(None))
             )
     rows = (await db.execute(stmt)).scalars().all()
+    if not grade:
+        # A multi-grade textbook (e.g. "ТАРБИЯИ ЧИСМОНИ 5-6") is shipped as
+        # one identical copy per grade folder, so each grade's filter finds
+        # it. Unfiltered, those copies would list the same book twice; an
+        # exact byte size + extension match is how they are told apart from
+        # merely similar files.
+        seen: set[tuple[int, str]] = set()
+        unique = []
+        for row in rows:
+            key = (row.size_bytes, row.extension)
+            if key in seen:
+                continue
+            seen.add(key)
+            unique.append(row)
+        rows = unique
     return [_library_resource_out(row) for row in rows]
 
 
@@ -1579,16 +1604,10 @@ async def view_public_book(book_id: str, db: AsyncSession = Depends(get_db)):
 @router.get("/public/books/{book_id}/cover")
 async def get_public_book_cover(book_id: str, db: AsyncSession = Depends(get_db)):
     row = await _get_library_resource(db, book_id)
-    if row.extension != "pdf":
+    cover = await library_sync.ensure_cover(db, row)
+    if cover is None:
         raise HTTPException(status_code=404, detail="cover_unavailable")
-    if row.cover_path and Path(row.cover_path).is_file():
-        return FileResponse(row.cover_path, media_type="image/jpeg")
-    dest = _LIBRARY_COVER_CACHE_DIR / f"{row.id}.jpg"
-    if not await asyncio.to_thread(book_library.render_cover, Path(row.storage_path), dest):
-        raise HTTPException(status_code=404, detail="cover_unavailable")
-    row.cover_path = str(dest)
-    await db.commit()
-    return FileResponse(dest, media_type="image/jpeg")
+    return FileResponse(cover, media_type="image/jpeg")
 
 
 @router.post("/book-sources")

@@ -1,15 +1,9 @@
-"""Backfill: copies the filesystem-scanned public resources catalog
-(book_library_assembled/) into the library_resources table.
+"""Manual run of the library_resources sync (local dev).
 
-backfill_from_filesystem() is also called automatically from app.main's
-startup (only when the table is still empty) -- the server this deploys
-to is only ever restarted via `git pull && docker compose up -d --build`,
-with no separate step to run a one-off script by hand, so the backfill
-has to happen on its own the first time the new code boots. Idempotent
-either way: a path already present in the table is skipped, so running it
-again after adding more files to the folder only inserts the new ones.
+The real logic lives in app/library_sync.py and runs on every backend boot;
+this is only a convenience for syncing without restarting the server.
 
-Usage (from backend/, for a manual run -- e.g. local dev):
+Usage (from backend/):
     python -m scripts.migrate_library_to_db
 """
 
@@ -18,53 +12,15 @@ from __future__ import annotations
 import asyncio
 import sys
 
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-
-from app import book_library
 from app.database import async_session, init_db
-from app.models import LibraryResource
-
-
-async def backfill_from_filesystem(db: AsyncSession) -> int:
-    records = book_library._records()  # noqa: SLF001 -- same trust boundary as book_library itself
-    root = book_library.LIBRARY_ROOT.expanduser().resolve()
-
-    existing = set((await db.execute(select(LibraryResource.storage_path))).scalars().all())
-
-    inserted = 0
-    for record in records:
-        abs_path = str((root / record["relative_path"]).resolve())
-        if abs_path in existing:
-            continue
-        # subject is stored as the SUBJECT_BUCKETS *slug* (e.g.
-        # "mathematics"), not a display label -- it's only ever
-        # compared against book_library.SUBJECT_BUCKETS.get(filter)
-        # at query time, never shown to a user, so the slug the
-        # filename already resolved to (record["buckets"]) is exactly
-        # what belongs here. Reuses the same matching this file's
-        # list_books() has always done -- no separate subject guess.
-        buckets = record.get("buckets") or []
-        db.add(LibraryResource(
-            title=record["title"],
-            category=record["category"],
-            subject=buckets[0] if buckets else None,
-            grade=record["grade_hint"],
-            doc_type=record["doc_type"],
-            extension=record["extension"],
-            size_bytes=record["size_bytes"],
-            storage_path=abs_path,
-        ))
-        inserted += 1
-    await db.commit()
-    return inserted
+from app.library_sync import sync_library_resources
 
 
 async def main() -> None:
     await init_db()
     async with async_session() as db:
-        inserted = await backfill_from_filesystem(db)
-    print(f"Inserted {inserted} new row(s).")
+        stats = await sync_library_resources(db)
+    print(f"library_resources sync: {stats}")
 
 
 if __name__ == "__main__":

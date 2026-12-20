@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import book_library
 from app.auth import get_current_admin
 from app.database import get_db
+from app.library_sync import is_shipped_library_path
 from app.models import LibraryResource, User
 
 router = APIRouter(prefix="/api/admin/library", tags=["admin-library"])
@@ -157,6 +158,14 @@ async def delete_library_resource(
 ):
     del admin
     row = await _get_or_404(db, resource_id)
+    if is_shipped_library_path(row.storage_path):
+        # A git-shipped book: its file is rebuilt from book_library_chunks/
+        # on every boot (and the AI book picker reads it), and the boot-time
+        # sync would re-insert a deleted row. Hiding it is the only removal
+        # that sticks; the row stays as the marker that keeps it hidden.
+        row.is_published = False
+        await db.commit()
+        return {"deleted": True, "hidden_only": True}
     for path_str in (row.storage_path, row.cover_path):
         if not path_str:
             continue

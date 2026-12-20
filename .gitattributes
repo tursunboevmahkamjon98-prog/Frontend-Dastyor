@@ -18,3 +18,7 @@ Dockerfile text eol=lf
 *.ico binary
 *.woff binary
 *.woff2 binary
+
+# Book-library chunks are raw pieces of PDF/DOCX files. A piece with no NUL
+# byte near its start can look like text; it must never be EOL-converted.
+backend/app/book_library_chunks/** -text -diff

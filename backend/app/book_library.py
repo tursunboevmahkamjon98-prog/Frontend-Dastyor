@@ -71,7 +71,10 @@ _DIACRITICS = (("ё", "е"), ("ӣ", "и"), ("ӯ", "у"), ("ғ", "г"), ("ҳ", "�
 
 
 def _fold(value: str) -> str:
-    text = (value or "").casefold()
+    # Filenames from Telegram/Word exports use "_" as a word separator
+    # ("ЗАБОНИ_ТОҶИКӢ") -- without this no multi-word keyword below could
+    # ever match them, which left whole batches of books with no subject.
+    text = (value or "").casefold().replace("_", " ")
     for original, replacement in _DIACRITICS:
         text = text.replace(original, replacement)
     return " ".join(text.split())
@@ -119,45 +122,53 @@ SUBJECT_BUCKETS: dict[str, str] = {
 # Keyword stems (compared after `_fold`) used to spot each bucket inside a
 # messy real-world filename. Order inside a tuple does not matter.
 _BUCKET_KEYWORDS: dict[str, tuple[str, ...]] = {
-    "mathematics": ("математик", "matimatik", "matematik"),
+    "mathematics": ("математик", "матиматик", "matimatik", "matematik"),
     "algebra": ("алгебр", "algebra"),
     "geometry": ("геометр", "геометрия", "geometri"),
     "informatics": ("иттилоот", "информатик", "informatik"),
     "physics": ("физик", "fizika"),
     "chemistry": ("хими", "ximiya", "chimiya"),
-    "biology": ("биолог", "ботаник", "зоолог", "zoologiy", "biologiy"),
+    "biology": ("биолог", "ботаник", "зоолог", "zoologiy", "zologiy", "biologiy"),
     "geography": ("географ", "geography"),
     "russian_language": (
         "русский язык", "русская реч", "руская реч", "рус.яз", "рус яз",
         "русский язик", "руский язык", "забони руси", "zaboni русси",
+        "рохнамо руси",
     ),
     "english_language": ("англ", "english", "ангилис"),
-    "tajik_language": ("забони точ", "забони тоик", "zaboni tojik", "забони модари"),
-    "literature": ("адабиет", "adabiyot"),
+    "tajik_language": (
+        "забони точ", "забони тољ", "забони тоик", "zaboni tojik", "забони модари",
+        "з. модари",
+    ),
+    "literature": ("адабиет", "адабийт", "adabiyot"),
     "history_tajikistan": (
         "таърихи точик", "таърихи халки точик", "таърихи х. точик",
-        "таърихи х.точик", "tarixi tojik",
+        "таърихи х.точик", "tarixi tojik", "история таджик",
     ),
-    "history_world": ("таърихи умум", "tarixi umumi"),
+    "history_world": ("таърихи умум", "tarixi umumi", "история"),
     "social_studies": ("чомеашинос", "обществ", "одоби муошират", "иктисод"),
     "ecology": ("эколог", "ecology"),
     "technology": (
-        "технология", "таълими мехнат", "касбу хунар", "хунар",
+        "технология", "техналог", "таълими мехнат", "касбу хунар", "хунар",
         "техникаи бехатар", "накшакаши",
     ),
-    "art_music": ("санъат",),
+    # "анъат" also catches "Cанъат" typed with a Latin "C".
+    "art_music": ("санъат", "анъат", "санат тасвир", "sanat va"),
     "music": ("суруд", "мусики"),
     "pe": ("тарбияи чисмони", "т.чисмони"),
     "law": ("хукук",),
     "arabic": ("забони араби", "з. араби", "з.араби"),
     "french": ("фаронсави", "франсави"),
-    "german": ("немис",),
+    "german": ("немис", "неимис"),
     "career_choice": ("интихоби касб",),
     "family_studies": ("оиладори",),
     "military_prep": ("харби",),
     "nature_study": ("табиатшинос",),
-    "class_hour": ("тарзи хаети солим",),
-    "primary_school": ("алифбо", "буквар", "bukvar"),
+    "class_hour": (
+        "тарзи хаети солим", "тарзи хайети солим", "коидаи харакат",
+        "соати тарбияв", "soati tarbiya",
+    ),
+    "primary_school": ("алифбо", "alifbo", "буквар", "bukvar"),
 }
 
 
@@ -168,6 +179,73 @@ def _book_id(relative_path: str) -> str:
 def _title(path: Path) -> str:
     value = path.stem.replace("_", " ").replace("-", " ")
     return " ".join(value.split())[:160] or "Book"
+
+
+# Display cleanup for the public catalog -- files arrive named however a
+# teacher or a Telegram channel saved them ("Algebra s10 САХИФА",
+# "17,02,2020 Англиси синфи 7", "КОМБИНАТОРИКА (Восстановлен)").
+# Dots may carry a stray space ("17. 04.2020"); commas may not, and must
+# not be part of a longer comma list -- "5,6,7,8,9,10,11" is a grade list.
+_DATE_RE = re.compile(
+    r"(?<![\d,])(?:\d{1,2}\.\s?\d{1,2}\.\s?(?:\d{4}|\d{2})|\d{1,2},\d{1,2},(?:\d{4}|\d{2}))(?![\d,])\.?"
+)
+_LEADING_SPACED_DATE_RE = re.compile(r"^\d{2} \d{2} \d{4}\b")
+_COPY_SUFFIX_RE = re.compile(r"(\s*\(\d\))+\s*$")
+_JUNK_RE = re.compile(
+    r"\((?:восстановлен|замима)\)|\b(?:сахифа|final|копия|форзац|ворд|таёр)\b",
+    re.IGNORECASE,
+)
+# Abbreviations that keep their capitals when an ALL-CAPS title is re-cased.
+_ABBREVIATIONS = {"ҶТ", "ЧТ", "ТХТ", "ТУ", "МТУА", "ИКТ", "А5"}
+
+
+def _recase_if_shouting(text: str) -> str:
+    letters = [c for c in text if c.isalpha()]
+    if len(letters) < 4 or sum(c.isupper() for c in letters) / len(letters) < 0.7:
+        return text
+    words = []
+    for word in text.split(" "):
+        words.append(word if word.strip(".,()") in _ABBREVIATIONS else word.lower())
+    out = " ".join(words)
+    # Capitalise the first letter, not the first character ("1.олимпиада").
+    for i, ch in enumerate(out):
+        if ch.isalpha():
+            return out[:i] + ch.upper() + out[i + 1:]
+    return out
+
+
+def clean_title(raw: str) -> str:
+    """Readable catalog title from a raw filename-derived one. Conservative:
+    only removes things that are never part of a real title."""
+    text = " ".join((raw or "").replace("_", " ").split())
+    text = _LEADING_SPACED_DATE_RE.sub("", text)
+    text = _DATE_RE.sub("", text)
+    text = _JUNK_RE.sub("", text)
+    text = _COPY_SUFFIX_RE.sub("", text)
+    text = " ".join(text.split()).strip(" .,-–—")
+    text = _recase_if_shouting(text)
+    return text or raw
+
+
+_KIND_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("konspekt", ("конспект", "кониспект", "konspekt")),
+    ("guide", ("рохнамо", "роҳнамо")),
+    ("test", ("кори санчиш", "кори хатти", "тест", "олимпиад")),
+    # "накшаи" (plan of), not "накша": "Накшакашӣ" is technical drawing.
+    ("plan", ("накшаи", "нак.так", "план ")),
+)
+
+
+def resource_kind(title: str) -> str:
+    """'konspekt' / 'guide' (a teacher's guide) / 'test' / 'plan' /
+    'textbook' -- a small
+    tag so a guide or a lesson-notes file is not mistaken for the
+    textbook itself when both sit under the same subject and grade."""
+    folded = _fold(title)
+    for kind, keywords in _KIND_KEYWORDS:
+        if any(_fold(k) in folded for k in keywords):
+            return kind
+    return "textbook"
 
 
 def _grade_from_folder(name: str) -> str | None:
@@ -298,7 +376,12 @@ def _find_best_single(subject: str | None, grade: str | None) -> dict | None:
     bucket = SUBJECT_BUCKETS.get((subject or "").strip())
     if not bucket:
         return None
-    candidates = _records(subject, grade)
+    # Only grade-folder textbooks are auto-picked. "Умумӣ" (category
+    # "other") is calendar plans, laws and admin templates -- it matches
+    # every grade, so without this a plan like "Накшаи таквимии химия" was
+    # being handed to the AI as the grade-1 chemistry textbook. A teacher
+    # can still pick such a document by hand from list_books().
+    candidates = [r for r in _records(subject, grade) if r["category"] == "book"]
     if not candidates:
         return None
     candidates.sort(key=lambda record: (
