@@ -76,7 +76,7 @@ KEYBOARD = {
 
 MENU_LABELS = {
     LABEL_WEEK, LABEL_MONTH, LABEL_TOPUP, LABEL_PENDING, LABEL_SEARCH, LABEL_BROADCAST,
-    wx.T_TOPUP, wx.T_TARIFFS, wx.T_BALANCE, wx.T_HISTORY, wx.T_LINK, wx.T_ADMIN, wx.T_LOGOUT,
+    wx.T_TOPUP, wx.T_TARIFFS, wx.T_BALANCE, wx.T_HISTORY, wx.T_LINK, wx.T_LINK_OLD, wx.T_ADMIN, wx.T_LOGOUT,
 }
 
 CB_CREDIT_OK = "swcredit:ok"
@@ -423,6 +423,18 @@ class SmsWatcherBot:
             state["user"] = found
             await self._after_user_known(chat_id)
             return
+
+        # Not logged in. This used to ask only for a phone number, greet
+        # the teacher by name and take the receipt - which looked exactly
+        # like logging in, so the next "Баланси ман" saying "log in first"
+        # read as the bot forgetting them. One way in now: phone +
+        # password, which keeps the chat logged in for everything after.
+        self._selftopup.pop(chat_id, None)
+        await self._start_link(
+            chat_id, then_topup=preset_somoni,
+            intro="Барои пур кардани баланс аввал ба ҳисоби Rahnamo ворид шавед (як маротиба).\n\n",
+        )
+        return
 
         intro = f"Тариф: {wx.tariff_label(preset_somoni)}\n\n" if preset_somoni else ""
         await self.client.send_message(
@@ -814,7 +826,7 @@ class SmsWatcherBot:
     async def _show_balance(self, chat_id: int) -> None:
         account = await service.account_for_chat(chat_id)
         if account is None:
-            await self._teacher_menu(chat_id, wx.LINK_PROMPT)
+            await self._start_link(chat_id, intro=wx.LINK_PROMPT)
             return
         balance = await service.current_balance_dirams(account.user_id)
         open_req = await service.open_request_for_user(account.user_id)
@@ -832,7 +844,7 @@ class SmsWatcherBot:
     async def _show_history(self, chat_id: int) -> None:
         account = await service.account_for_chat(chat_id)
         if account is None:
-            await self._teacher_menu(chat_id, wx.LINK_PROMPT)
+            await self._start_link(chat_id, intro=wx.LINK_PROMPT)
             return
         requests = await service.list_requests(account.user_id, limit=8)
         await self.client.send_message(chat_id, wx.history_text(requests), reply_markup=wx.teacher_keyboard(True))
@@ -850,14 +862,18 @@ class SmsWatcherBot:
             ]},
         )
 
-    async def _start_link(self, chat_id: int) -> None:
+    async def _start_link(self, chat_id: int, then_topup: int | None | bool = False,
+                          intro: str = "") -> None:
+        """Log the chat in to a Rahnamo account (phone + password).
+        ``then_topup`` (False, or a tariff in somoni / None for "any
+        amount") continues straight into the top-up once logged in."""
         if await service.account_for_chat(chat_id) is not None:
-            await self._teacher_menu(chat_id, "Ҳисоби шумо аллакай пайваст аст ✅")
+            await self._teacher_menu(chat_id, "Шумо аллакай ба ҳисоб ворид шудаед ✅")
             return
-        self._link[chat_id] = {"stage": "phone"}
+        self._link[chat_id] = {"stage": "phone", "then_topup": then_topup}
         await self.client.send_message(
             chat_id,
-            "Рақами телефонеро, ки бо он дар Rahnamo сабти ном кардаед, нависед (масалан: 928415552).\n\n"
+            intro + "Рақами телефонеро, ки бо он дар Rahnamo сабти ном кардаед, нависед (масалан: 928415552).\n\n"
             "Бекор кардан: /cancel",
             reply_markup={"remove_keyboard": True},
         )
@@ -916,9 +932,12 @@ class SmsWatcherBot:
         if result.outcome == "linked" and result.account is not None:
             await self._teacher_menu(
                 chat_id,
-                f"✅ Ҳисоб пайваст шуд: {result.account.full_name} (#{result.account.short_id or '—'}).\n"
-                "Акнун баланс ва пардохтҳоятонро дида метавонед.",
+                f"✅ Шумо ворид шудед: {result.account.full_name} (#{result.account.short_id or '—'}).\n"
+                "Ин Telegram ба ҳисоби шумо пайваст монд — дигар парол лозим нест.",
             )
+            then = state.get("then_topup", False)
+            if then is not False:
+                await self._start_self_topup(chat_id, preset_somoni=then)
             return
         await self._teacher_menu(chat_id, replies.get(result.outcome, "Пайваст кардан нашуд."))
 
@@ -972,7 +991,7 @@ class SmsWatcherBot:
             await self._show_balance(chat_id)
         elif body in (wx.T_HISTORY, "/history"):
             await self._show_history(chat_id)
-        elif body in (wx.T_LINK, "/link"):
+        elif body in (wx.T_LINK, wx.T_LINK_OLD, "/link", "/login"):
             await self._start_link(chat_id)
         elif body in (wx.T_ADMIN, "/admin", "/help"):
             await self._contact_admin(chat_id)

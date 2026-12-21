@@ -34,7 +34,8 @@ T_TOPUP = "💰 Пур кардани баланс"
 T_TARIFFS = "🎁 Тарифҳо ва аксия"
 T_BALANCE = "💳 Баланси ман"
 T_HISTORY = "📜 Пардохтҳои ман"
-T_LINK = "🔗 Пайваст кардани ҳисоб"
+T_LINK = "🔑 Ворид шудан ба ҳисоб"
+T_LINK_OLD = "🔗 Пайваст кардани ҳисоб"  # still on keyboards sent before the rename
 T_ADMIN = "💬 Админ"
 T_LOGOUT = "🚪 Баромад аз ҳисоб"
 
@@ -75,10 +76,7 @@ def welcome_text(name: str | None) -> str:
     )
 
 
-LINK_PROMPT = (
-    "Барои дидани баланс ва пардохтҳо, аввал ҳисоби Rahnamo-ро пайваст кунед.\n"
-    f"Тугмаи «{T_LINK}»-ро пахш кунед."
-)
+LINK_PROMPT = "Барои дидани баланс ва пардохтҳо ба ҳисоби Rahnamo ворид шавед (як маротиба).\n\n"
 
 STATUS_LABEL = {
     "awaiting_receipt": "⏳ Чек интизор аст",
