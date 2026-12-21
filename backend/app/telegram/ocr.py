@@ -382,7 +382,28 @@ _DATE_PATTERNS = (
 )
 
 
+# Tesseract reading a Cyrillic receipt often returns Latin look-alikes in
+# a word ("Homep операции" for "Номер операции"), and then no label
+# matches. Labels are searched in a copy with those letters folded to
+# Cyrillic; the reference value itself is taken from that copy only when
+# it has digits, which folding does not touch.
+_LATIN_TO_CYRILLIC = str.maketrans({
+    "A": "А", "a": "а", "B": "В", "C": "С", "c": "с", "E": "Е", "e": "е",
+    "H": "Н", "K": "К", "k": "к", "M": "М", "O": "О", "o": "о", "P": "Р",
+    "p": "р", "T": "Т", "X": "Х", "x": "х", "y": "у", "m": "м", "n": "п",
+})
+
+
 def extract_reference(text: str) -> str | None:
+    found = _labelled_reference(text)
+    if found is None:
+        folded = _labelled_reference(text.translate(_LATIN_TO_CYRILLIC))
+        if folded and re.search(r"\d", folded) and re.fullmatch(r"[0-9\-/ ]+", folded):
+            found = folded
+    return found
+
+
+def _labelled_reference(text: str) -> str | None:
     for label in REFERENCE_LABELS:
         pattern = re.compile(
             rf"{re.escape(label)}\s*[:#\-]?\s*(?P<val>[0-9A-Za-z][0-9A-Za-z\-/ ]{{4,40}})",
@@ -401,11 +422,13 @@ def extract_reference(text: str) -> str | None:
                 if len(re.sub(r"[^0-9A-Za-z]", "", candidate)) >= 5:
                     return candidate[:40]
 
-    # No label matched: fall back to a long digit/alnum run, which is what
-    # an unlabelled reference looks like. Deliberately conservative — 10+
-    # characters — so a date or a card's last four never lands here.
-    match = re.search(r"\b(?=[0-9A-Za-z\-]*\d)[0-9A-Za-z]{10,40}\b", text)
-    return match.group(0) if match else None
+    # No label matched: no reference. There used to be a fallback to "any
+    # long run of digits", but on a real receipt that is as likely to be
+    # the sender's phone or card number as the transfer id - the same on
+    # every receipt that person sends - and a reference feeds the unique
+    # "already credited" index, so the fallback made a teacher's second,
+    # genuine payment impossible to approve ("duplicate_reference").
+    return None
 
 
 def extract_datetime_text(text: str) -> str | None:

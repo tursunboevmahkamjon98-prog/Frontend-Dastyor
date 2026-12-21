@@ -83,6 +83,7 @@ CB_CREDIT_OK = "swcredit:ok"
 CB_CREDIT_NO = "swcredit:no"
 CB_PAY_OK = "swpay:ok"
 CB_PAY_NO = "swpay:no"
+CB_PAY_FORCE = "swpay:force"
 CB_BROADCAST_OK = "swbc:ok"
 CB_BROADCAST_NO = "swbc:no"
 CB_USER_TOPUP = "swuser:topup"
@@ -688,6 +689,8 @@ class SmsWatcherBot:
             + f"\n{read}"
             + (f"\n🏦 {scan.recipient}" if scan.recipient else "")
             + (f"\n🕒 {scan.paid_at_text}" if scan.paid_at_text else "")
+            + (f"\n🔢 № амалиёт: {scan.reference}" if scan.reference else "")
+            + ("\n⚠️ Рақами амалиёт дар дархости дигар ҳам ҳаст!" if "reference_duplicate" in scan.warnings else "")
             + ("\n⚠️ Ин чек қаблан фиристода шуда буд!" if "receipt_duplicate" in scan.warnings else "")
         )
         keyboard = {"inline_keyboard": [[
@@ -731,7 +734,7 @@ class SmsWatcherBot:
         result = await service.approve_payment(request_id, self.settings.TELEGRAM_SMS_WATCHER_TRUSTED_ID)
         await self.client.call("answerCallbackQuery", {"callback_query_id": callback_id})
         if result.outcome != "applied":
-            await self.client.send_message(chat_id, f"Тасдиқ нашуд: {result.outcome}")
+            await self._explain_refusal(chat_id, request_id, result)
             return
         code = result.request.public_code if result.request else "—"
         await self.client.send_message(
@@ -747,6 +750,38 @@ class SmsWatcherBot:
                 )
             except Exception as e:
                 logger.warning(f"[sms_watcher] could not notify depositor after approval: {e}")
+
+    async def _explain_refusal(self, chat_id: int, request_id: str, result) -> None:
+        """Say in plain words why an approval did not go through, and what
+        the admin can do about it."""
+        code = result.request.public_code if result.request else "—"
+        if result.outcome == "already_decided":
+            status = wx.STATUS_LABEL.get(result.previous_status or "", result.previous_status or "—")
+            await self.client.send_message(chat_id, f"ℹ️ {code} аллакай ҳал шудааст: {status}.")
+            return
+        if result.outcome == "not_found":
+            await self.client.send_message(chat_id, "ℹ️ Ин дархост ёфт нашуд.")
+            return
+        if result.outcome == "duplicate_receipt":
+            await self.client.send_message(
+                chat_id, f"⛔ {code}: ҳамин чек (ҳамон файл ва маблағ) аллакай ба ин корбар гузаронида шуда буд. "
+                         "Баланс тағйир наёфт. Агар пардохти дигар бошад, «❌ Рад» кунед ва чеки навро пурсед.",
+            )
+            return
+        if result.outcome == "duplicate_reference":
+            ref, other = await wx.reference_clash(request_id)
+            await self.client.send_message(
+                chat_id,
+                f"⚠️ {code}: рақами амалиёти чек ({ref or '—'}) аллакай дар дархости тасдиқшудаи "
+                f"{other or '—'} ҳаст. Эҳтимол ҳамон пардохт дубора фиристода шудааст.\n\n"
+                "Агар мутмаин ҳастед, ки ин пардохти нав аст:",
+                reply_markup={"inline_keyboard": [[
+                    {"text": "✅ Ба ҳар ҳол тасдиқ", "callback_data": f"{CB_PAY_FORCE}:{request_id}"},
+                    {"text": "❌ Рад", "callback_data": f"{CB_PAY_NO}:{request_id}"},
+                ]]},
+            )
+            return
+        await self.client.send_message(chat_id, f"Тасдиқ нашуд ({code}): {result.outcome}")
 
     async def _do_reject_self_topup(self, callback_id: str | None, request_id: str, chat_id: int) -> None:
         result = await service.reject_payment(
@@ -1189,6 +1224,14 @@ class SmsWatcherBot:
             await self._do_approve_self_topup(callback_id, data.rsplit(":", 1)[-1], chat_id)
         elif data.startswith(CB_PAY_NO + ":"):
             await self._do_reject_self_topup(callback_id, data.rsplit(":", 1)[-1], chat_id)
+        elif data.startswith(CB_PAY_FORCE + ":"):
+            # The admin looked at the clash and says this is a new payment:
+            # drop this request's reference so the unique index no longer
+            # ties it to the other one, then approve as usual. The file and
+            # amount duplicate check inside approve_payment still applies.
+            request_id = data.rsplit(":", 1)[-1]
+            await wx.forget_reference(request_id, sender_id)
+            await self._do_approve_self_topup(callback_id, request_id, chat_id)
         elif data.startswith(CB_BROADCAST_OK + ":") or data.startswith(CB_BROADCAST_NO + ":"):
             await self.client.call("answerCallbackQuery", {"callback_query_id": callback_id})
             body = self._broadcasts.pop(data.rsplit(":", 1)[-1], None)

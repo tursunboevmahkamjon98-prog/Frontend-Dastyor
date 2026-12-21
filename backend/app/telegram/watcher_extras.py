@@ -525,3 +525,37 @@ def request_caption(r: NewRequest) -> str:
     if r.ocr_amount_dirams is not None and r.ocr_amount_dirams != r.requested_dirams:
         lines.append(f"⚠️ Дар чек: {_somoni(r.ocr_amount_dirams)}")
     return "\n".join(lines)
+
+
+async def reference_clash(request_id: str) -> tuple[str | None, str | None]:
+    """This request's bank reference and the approved request that already
+    carries it."""
+    async with async_session() as db:
+        row = (await db.execute(text(
+            "SELECT pr.ocr_reference, ("
+            "  SELECT o.public_code FROM payment_requests o "
+            "  WHERE o.reference_normalized = pr.reference_normalized "
+            "    AND o.id <> pr.id AND o.status = 'approved' LIMIT 1) "
+            "FROM payment_requests pr WHERE pr.id = :id"
+        ), {"id": request_id})).first()
+    return (row[0], row[1]) if row else (None, None)
+
+
+async def forget_reference(request_id: str, admin_telegram_id: int | None) -> None:
+    """Admin override for a reference clash: clear this pending request's
+    reference so it can be approved. Recorded in the audit log."""
+    import json as _json
+    import uuid as _uuid
+    async with async_session() as db:
+        old = (await db.execute(text(
+            "UPDATE payment_requests SET reference_normalized = NULL, updated_at = now() "
+            "WHERE id = :id AND status IN ('pending', 'needs_info') "
+            "RETURNING ocr_reference"
+        ), {"id": request_id})).scalar()
+        await db.execute(text(
+            "INSERT INTO payment_audit_log (id, payment_request_id, event, actor_kind, "
+            " actor_telegram_id, detail, created_at) "
+            "VALUES (:id, :rid, 'reference_override', 'admin', :tg, :detail, now())"
+        ), {"id": str(_uuid.uuid4()), "rid": request_id, "tg": admin_telegram_id,
+            "detail": _json.dumps({"reference": old}, ensure_ascii=False)})
+        await db.commit()

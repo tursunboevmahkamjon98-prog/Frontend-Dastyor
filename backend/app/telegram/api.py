@@ -15,6 +15,7 @@ the loggers so even a third-party library's record cannot leak it.
 """
 
 import asyncio
+import json
 import logging
 import re
 
@@ -165,7 +166,12 @@ class TelegramClient:
                 if files:
                     resp = await self._client.post(
                         f"{self._base}/{method}",
-                        data={k: v for k, v in (payload or {}).items() if v is not None},
+                        # A multipart form carries only strings: a dict such
+                        # as reply_markup must go as JSON, or httpx rejects
+                        # the request and the photo (with its approve /
+                        # reject buttons) never reaches Telegram.
+                        data={k: (json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else v)
+                              for k, v in (payload or {}).items() if v is not None},
                         files=files,
                     )
                 else:
