@@ -7,7 +7,7 @@ import LocaleSwitcher from "@/components/LocaleSwitcher";
 import { useT } from "@/lib/i18n";
 import { useAuth } from "@/lib/auth-context";
 import { NAV_LINKS } from "./constants";
-import SnowEdge from "@/components/winter/SnowEdge";
+import Garland from "@/components/winter/Garland";
 import SnowCorner from "@/components/winter/SnowCorner";
 
 const ACTIVE_LINK =
@@ -23,7 +23,7 @@ export default function Header() {
 
   return (
     <header className="sticky top-0 z-30 border-b border-border-light/60 bg-background/75 backdrop-blur-xl">
-      <SnowEdge icicles className="pointer-events-none absolute inset-x-0 top-full z-10 h-20 w-full" />
+      <Garland className="absolute inset-x-0 top-full z-10 h-8" />
       <div className="mx-auto grid w-full max-w-[1600px] grid-cols-[1fr_auto] items-center gap-3 px-4 py-3 sm:px-6 md:grid-cols-[auto_1fr] md:gap-x-6 xl:grid-cols-[1fr_auto_1fr] xl:gap-4">
         <Link href="/" className="flex min-w-0 items-center gap-2.5 justify-self-start" aria-label="Rahnamo">
           <img src="/brand/rahnamo-mark-tight.png" alt="" className="h-14 w-auto shrink-0" />

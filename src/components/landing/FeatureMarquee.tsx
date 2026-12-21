@@ -2,6 +2,7 @@
 
 import Reveal from "@/components/Reveal";
 import { useT } from "@/lib/i18n";
+import WinterForest from "@/components/winter/WinterForest";
 import { FEATURES, featureTitleKey, featureDescKey } from "./constants";
 
 const ROW_1 = [0, 2, 4] as const;
@@ -39,7 +40,8 @@ function Row({ ids, reverse }: { ids: readonly number[]; reverse?: boolean }) {
 export default function FeatureMarquee() {
   const t = useT();
   return (
-    <section id="features" className="border-y border-border-light bg-surface-muted/60 py-14 sm:py-16">
+    <section id="features" className="relative overflow-hidden border-y border-border-light bg-surface-muted/60 pb-28 pt-14 sm:pb-32 sm:pt-16">
+      <WinterForest className="absolute inset-x-0 bottom-0 h-24 w-full sm:h-28" />
       <Reveal className="mx-auto mb-10 max-w-xl px-4 text-center">
         <h2 className="text-2xl font-bold text-text-primary sm:text-3xl">{t("landing.features.title")}</h2>
         <p className="mt-3 text-text-secondary">{t("landing.features.subtitle")}</p>

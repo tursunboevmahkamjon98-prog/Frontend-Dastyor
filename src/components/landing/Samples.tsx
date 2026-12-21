@@ -5,6 +5,7 @@ import { ArrowRight } from "lucide-react";
 import Reveal from "@/components/Reveal";
 import SamplesGallery from "@/components/SamplesGallery";
 import { useT } from "@/lib/i18n";
+import GiftBow from "@/components/winter/GiftBow";
 
 export default function Samples() {
   const t = useT();
@@ -17,7 +18,8 @@ export default function Samples() {
           {t("landing.samples.subtitle")}
         </p>
       </Reveal>
-      <Reveal>
+      <Reveal className="relative">
+        <GiftBow className="absolute -top-9 left-1/2 z-10 hidden w-32 -translate-x-1/2 md:block" />
         <SamplesGallery />
       </Reveal>
       <Reveal className="mt-8 text-center">

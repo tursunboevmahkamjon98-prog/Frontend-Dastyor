@@ -1,8 +1,10 @@
+import { HEAVY_WINTER_DECOR } from "./season";
 /* Small snow-covered pine branch for an otherwise-empty decorative corner
  * (e.g. the auth pages' illustration panel, a footer corner). Pure
  * decoration: aria-hidden, pointer-events-none, sized by className so it
  * never reserves layout space of its own — place it absolutely. */
 export default function PineBranch({ className = "" }: { className?: string }) {
+  if (!HEAVY_WINTER_DECOR) return null;
   return (
     <svg aria-hidden viewBox="0 0 140 110" className={className}>
       {/* three overlapping sprigs, back-to-front */}

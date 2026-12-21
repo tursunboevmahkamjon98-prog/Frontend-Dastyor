@@ -3,6 +3,7 @@
 import Reveal from "@/components/Reveal";
 import { useT } from "@/lib/i18n";
 import { TRUST } from "./constants";
+import FrostFlakes from "@/components/winter/FrostFlakes";
 
 /* One strip, not four separate shadowed cards — the repetition of
  * Features/Stats/HowItWorks boxes is exactly what read as "same section
@@ -11,12 +12,13 @@ export default function Trust() {
   const t = useT();
 
   return (
-    <section className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6 sm:pb-24">
-      <Reveal className="mx-auto mb-10 max-w-xl text-center">
+    <section className="relative mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6 sm:pb-24">
+      <FrostFlakes />
+      <Reveal className="relative mx-auto mb-10 max-w-xl text-center">
         <h2 className="text-2xl font-bold text-text-primary sm:text-3xl">{t("landing.trust.title")}</h2>
         <p className="mt-3 text-text-secondary">{t("landing.trust.subtitle")}</p>
       </Reveal>
-      <Reveal className="overflow-hidden rounded-2xl border border-border-light bg-white shadow-[0_3px_0_0_var(--color-border-light),0_14px_28px_-10px_rgba(0,0,0,0.08)]">
+      <Reveal className="relative overflow-hidden rounded-2xl border border-sky-100 bg-white/90 backdrop-blur-sm shadow-[0_3px_0_0_var(--color-border-light),0_14px_28px_-10px_rgba(0,0,0,0.08)]">
         <div className="flex flex-col divide-y divide-border-light sm:flex-row sm:divide-x sm:divide-y-0">
           {TRUST.map(({ icon: Icon, title, desc }) => (
             <div key={title} className="flex flex-1 items-center gap-3 px-6 py-5">

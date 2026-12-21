@@ -249,6 +249,25 @@ body {
   0%, 100% { transform: translate(0, 0); opacity: var(--particle-op, 0.35); }
   50% { transform: translate(var(--particle-x, 10px), var(--particle-y, -14px)); opacity: 0; }
 }
+/* Garland bulbs (components/winter/Garland): each glows up and dims out of
+ * step with its neighbours, like a real string of lights. */
+@keyframes garland-glow {
+  0%, 100% { opacity: 0.6; box-shadow: 0 0 3px 0 var(--bulb-glow); }
+  50% { opacity: 1; box-shadow: 0 0 12px 3px var(--bulb-glow); }
+}
+/* Hero baubles (components/winter/Ornaments) swing on their threads. */
+@keyframes ornament-swing {
+  0%, 100% { transform: rotate(-4deg); }
+  50% { transform: rotate(4deg); }
+}
+/* Trust-section ice crystals (FrostFlakes) and the FAQ line-art trees. */
+@keyframes frost-turn {
+  to { transform: rotate(360deg); }
+}
+@keyframes tree-light {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
 @keyframes winter-sway {
   0%, 100% { transform: rotate(-14deg); }
   50% { transform: rotate(-6deg); }

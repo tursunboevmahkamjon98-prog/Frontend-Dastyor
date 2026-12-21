@@ -5,6 +5,8 @@ import Reveal from "@/components/Reveal";
 import { useT } from "@/lib/i18n";
 import { STEPS } from "./constants";
 
+const LINE_BULBS = ["#ef4444", "#f5b301", "#22c55e", "#f97316", "#fff4d6"];
+
 /* Deliberately not another row of white cards — everything above and below
  * this section already is one. A plain connected line + nodes reads as a
  * journey instead of three more boxes. */
@@ -22,6 +24,20 @@ export default function HowItWorks() {
           className="pointer-events-none absolute left-[16%] right-[16%] top-7 hidden h-0.5 bg-gradient-to-r from-primary/15 via-primary to-primary/15 md:block"
           aria-hidden
         />
+        {/* New Year: small lights strung along the connecting line. */}
+        <div className="winter-motion pointer-events-none absolute left-[16%] right-[16%] top-[23px] hidden justify-between px-10 md:flex" aria-hidden>
+          {Array.from({ length: 14 }, (_, i) => (
+            <span
+              key={i}
+              className="block h-[11px] w-[8px] rounded-full"
+              style={{
+                background: LINE_BULBS[i % LINE_BULBS.length],
+                ["--bulb-glow" as string]: LINE_BULBS[i % LINE_BULBS.length],
+                animation: `garland-glow ${2.2 + (i % 4) * 0.4}s ease-in-out ${-i * 0.45}s infinite`,
+              }}
+            />
+          ))}
+        </div>
         <div className="relative grid grid-cols-1 gap-10 md:grid-cols-3">
           {STEPS.map((step, i) => (
             <Reveal key={step.n} delay={i * 140} className="flex flex-col items-center text-center">

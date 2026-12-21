@@ -1,7 +1,9 @@
+import { HEAVY_WINTER_DECOR } from "./season";
 /* Subtle frost-on-glass pattern for a page corner — fern-like branching
  * strokes, meant to sit at very low opacity so it reads as atmosphere, not
  * a new UI element. Pure decoration: aria-hidden, pointer-events-none. */
 export default function FrostCorner({ className = "" }: { className?: string }) {
+  if (!HEAVY_WINTER_DECOR) return null;
   return (
     <svg aria-hidden viewBox="0 0 160 160" className={className} fill="none" stroke="#ffffff">
       <g strokeWidth="1.4" strokeLinecap="round" opacity="0.55">

@@ -1,3 +1,4 @@
+import { HEAVY_WINTER_DECOR } from "./season";
 /* A chunky dollop of snow draping over one corner of a button or card —
  * several overlapping rounded lobes (not a thin line), with an irregular
  * drippy bottom edge, the way real snow piles on an edge and partly melts
@@ -13,6 +14,7 @@ export default function SnowCorner({
   className?: string;
   flip?: boolean;
 }) {
+  if (!HEAVY_WINTER_DECOR) return null;
   return (
     <svg
       aria-hidden

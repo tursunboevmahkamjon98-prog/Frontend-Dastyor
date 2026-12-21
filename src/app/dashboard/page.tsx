@@ -8,6 +8,8 @@ import { MATERIAL_TYPE_CONFIG, LIBRARY_TYPES, CREATABLE_TYPES, MATERIAL_TYPE_LAB
 import { useT } from "@/lib/i18n";
 import Reveal from "@/components/Reveal";
 import SnowCorner from "@/components/winter/SnowCorner";
+import NewYearGreeting from "@/components/winter/NewYearGreeting";
+import GiftBow from "@/components/winter/GiftBow";
 
 const STAT_KEYS: Record<(typeof LIBRARY_TYPES)[number], keyof DashboardStats> = {
   konspekt: "konspekt_count",
@@ -49,8 +51,12 @@ export default function DashboardHome() {
 
   return (
     <div className="mx-auto max-w-3xl px-4 pt-1 sm:px-6 lg:max-w-6xl lg:px-8 lg:pt-8">
+      {/* lg:pr-14 keeps the card clear of the notification bell in the corner */}
+      <div className="pt-4 lg:pr-14 lg:pt-0">
+        <NewYearGreeting />
+      </div>
       {}
-      <div className="mb-8 pt-4 lg:pt-0">
+      <div className="mb-8">
         <h2 className="mb-3 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-text-tertiary">
           <Sparkles className="h-3.5 w-3.5" />
           {t("home.quickCreate")}
@@ -91,6 +97,9 @@ export default function DashboardHome() {
           className="group relative mt-3 flex items-center gap-4 overflow-hidden rounded-2xl bg-gradient-to-br from-primary-light via-primary to-primary-dark p-5 text-white shadow-[0_4px_0_0_var(--color-primary-dark),0_16px_32px_-10px_rgba(220,38,38,0.4)] transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_5px_0_0_var(--color-primary-dark),0_20px_36px_-10px_rgba(220,38,38,0.45)]"
         >
           <div className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-white/10 blur-2xl" aria-hidden />
+          {/* New Year: wrapped like a gift, a gold ribbon with a bow. */}
+          <div className="pointer-events-none absolute inset-y-0 right-16 w-3 bg-gradient-to-b from-amber-200 via-amber-400 to-amber-500 shadow-[0_0_0_1px_rgba(180,83,9,0.25)]" aria-hidden />
+          <GiftBow className="absolute -top-1 right-[46px] w-[52px]" />
           <SnowCorner className="pointer-events-none absolute -top-2.5 -left-1 h-6 w-11" />
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/15 shadow-[inset_0_1px_1px_rgba(255,255,255,0.3)]">
             <Layers className="h-5 w-5" />

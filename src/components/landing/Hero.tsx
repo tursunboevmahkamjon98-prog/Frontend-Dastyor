@@ -10,6 +10,7 @@ import { FACTS, FEATURES, featureTitleKey } from "./constants";
 import FrostCorner from "@/components/winter/FrostCorner";
 import SnowEdge from "@/components/winter/SnowEdge";
 import SnowCorner from "@/components/winter/SnowCorner";
+import Ornaments from "@/components/winter/Ornaments";
 
 const STATS = [
   { value: String(FEATURES.length), key: "landing.stat.types" },
@@ -48,6 +49,7 @@ export default function Hero() {
           seam. Section is overflow-hidden, so this sits inside (bottom-0)
           instead of hanging past the edge like the header/footer placements. */}
       <SnowEdge flip className="pointer-events-none absolute inset-x-0 bottom-0 -z-0 h-7 w-full" />
+      <Ornaments />
       {STARS.map((s, i) => (
         <Star
           key={i}

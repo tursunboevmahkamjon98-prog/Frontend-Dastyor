@@ -133,7 +133,7 @@ export default function BillingPage() {
 
         <div className="rounded-[28px] border border-[#229ED9]/30 bg-[#229ED9]/5 p-5 shadow-[0_3px_0_0_rgba(34,158,217,0.15)] sm:p-7">
           <div className="flex items-center gap-3"><div className="grid h-11 w-11 place-items-center rounded-2xl bg-[#229ED9] text-white"><Send size={20}/></div><div><h2 className="font-semibold text-text-primary">{bot.title}</h2><p className="text-xs text-text-tertiary">{bot.desc}</p></div></div>
-          <a href={BOT_URL} target="_blank" rel="noopener noreferrer" className="mt-5 flex w-full items-center justify-center gap-3 rounded-2xl bg-[#229ED9] px-5 py-4 text-base font-bold text-white shadow-[0_4px_0_0_#1b7fae,0_12px_24px_-6px_rgba(34,158,217,0.45)] transition-all duration-150 hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-[0_1px_0_0_#1b7fae]"><Send size={22}/>{bot.button}</a>
+          <a href={BOT_URL} target="_blank" rel="noopener noreferrer" className="mt-5 flex w-full items-center justify-center gap-3 rounded-2xl bg-[#229ED9] px-5 py-4 text-base font-bold text-white shadow-[0_4px_0_0_#1b7fae,0_12px_24px_-6px_rgba(34,158,217,0.45)] transition-all duration-150 hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-[0_1px_0_0_#1b7fae]"><Send size={22}/><span className="flex flex-col items-start leading-tight"><span>{bot.button}</span><span className="text-sm font-medium text-white/85">@Rahnamorahnamobot</span></span></a>
           <p className="mt-3 text-center text-xs text-text-secondary">⏱ {bot.eta}</p>
         </div>
 
