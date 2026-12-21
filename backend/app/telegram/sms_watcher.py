@@ -859,9 +859,6 @@ class SmsWatcherBot:
         requests = await service.list_requests(account.user_id, limit=8)
         await self.client.send_message(chat_id, wx.history_text(requests), reply_markup=wx.teacher_keyboard(True))
 
-    async def _show_tariffs(self, chat_id: int) -> None:
-        await self.client.send_message(chat_id, wx.tariffs_text(), reply_markup=wx.tariffs_keyboard())
-
     async def _contact_admin(self, chat_id: int) -> None:
         await self.client.send_message(
             chat_id,
@@ -993,10 +990,10 @@ class SmsWatcherBot:
             await self._teacher_menu(chat_id)
             return
 
-        if body in (wx.T_TOPUP, "/pay", "/topup"):
+        if body in (wx.T_TOPUP, wx.T_TARIFFS, "/pay", "/topup", "/tariffs"):
+            # The tariffs/promo button is gone; keyboards sent before still
+            # show it, so it leads to the top-up instead.
             await self._start_self_topup(chat_id)
-        elif body in (wx.T_TARIFFS, "/tariffs"):
-            await self._show_tariffs(chat_id)
         elif body in (wx.T_BALANCE, "/balance"):
             await self._show_balance(chat_id)
         elif body in (wx.T_HISTORY, "/history"):

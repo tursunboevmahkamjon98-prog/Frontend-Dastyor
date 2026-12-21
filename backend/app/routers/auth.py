@@ -6,8 +6,8 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, delete, func
-from app.database import get_db
-from app.models import User, PhoneVerificationCode, RateLimitAttempt, Notification
+from app.database import get_db, WELCOME_BONUS_DIRAMS
+from app.models import User, PhoneVerificationCode, RateLimitAttempt, Notification, BalanceTransaction
 from app.schemas import (
     UserRegister, SendRegisterCodeRequest, UserLogin, LoginSendCodeRequest, LoginVerifyRequest,
     EmailRegister, EmailLogin, GoogleAuthRequest,
@@ -106,11 +106,22 @@ def _account_language(requested: str | None) -> str | None:
     return requested if requested in _VALID_ACCOUNT_LANGUAGES else None
 
 
-def _welcome_notification(user: User) -> Notification:
-    """Every brand-new account gets exactly one of these, in whichever
-    language the account itself ended up with — never a hardcoded one,
-    and never sent again on login or any later action."""
-    return Notification(user_id=user.id, body=get_message("welcome_bonus", user.language))
+# Every new account starts with WELCOME_BONUS_DIRAMS on its balance, so a
+# new teacher can try generation before paying anything.
+
+
+def _welcome_gift(db: AsyncSession, user: User) -> None:
+    """Credit the welcome bonus and announce it - once, at account creation,
+    never on login. The ledger row is kind 'bonus', not 'topup', so revenue
+    figures count only money teachers actually paid."""
+    before = user.balance_dirams or 0
+    user.balance_dirams = before + WELCOME_BONUS_DIRAMS
+    db.add(BalanceTransaction(
+        user_id=user.id, kind="bonus", amount_dirams=WELCOME_BONUS_DIRAMS,
+        balance_before=before, balance_after=user.balance_dirams,
+        reason="welcome bonus",
+    ))
+    db.add(Notification(user_id=user.id, body=get_message("welcome_bonus", user.language)))
 
 
 @router.post("/register/send-code")
@@ -206,7 +217,7 @@ async def register(request: Request, data: UserRegister, db: AsyncSession = Depe
         )
         db.add(user)
         await db.flush()
-        db.add(_welcome_notification(user))
+        _welcome_gift(db, user)
 
         token = create_access_token(user.id)
         refresh_token = await create_refresh_token(
@@ -417,7 +428,7 @@ async def register_email(request: Request, data: EmailRegister, db: AsyncSession
         )
         db.add(user)
         await db.flush()
-        db.add(_welcome_notification(user))
+        _welcome_gift(db, user)
 
         token = create_access_token(user.id)
         refresh_token = await create_refresh_token(
@@ -520,7 +531,7 @@ async def google_auth(request: Request, data: GoogleAuthRequest, db: AsyncSessio
             )
             db.add(user)
             await db.flush()
-            db.add(_welcome_notification(user))
+            _welcome_gift(db, user)
             logger.info(f"New user registered via Google: {email or google_id}")
         else:
             logger.info(f"User logged in via Google: {email or google_id}")

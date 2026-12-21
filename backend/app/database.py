@@ -6,6 +6,10 @@ from sqlalchemy.orm import DeclarativeBase
 from sqlalchemy import text
 from app.config import get_settings
 
+# 5 somoni a new account gets at registration (routers/auth.py _welcome_gift),
+# and, once, every existing account whose balance was 0 (init_db).
+WELCOME_BONUS_DIRAMS = 500
+
 settings = get_settings()
 
 engine = create_async_engine(
@@ -407,3 +411,41 @@ async def init_db():
                 END IF;
             END $$;
         """))
+
+        # One-time, on the first start after generation became paid: every
+        # existing account with an empty balance gets the same 5 somoni a new
+        # account gets, so nobody is locked out the moment billing goes on.
+        # The one_time_jobs row makes it run once ever - without it, anyone
+        # who later spent down to 0 would be topped up again on each restart.
+        await conn.execute(text(
+            "CREATE TABLE IF NOT EXISTS one_time_jobs ("
+            " name VARCHAR(64) PRIMARY KEY, ran_at TIMESTAMPTZ NOT NULL DEFAULT now())"
+        ))
+        first_run = (await conn.execute(text(
+            "INSERT INTO one_time_jobs (name) VALUES ('welcome_bonus_zero_balance') "
+            "ON CONFLICT DO NOTHING RETURNING name"
+        ))).scalar()
+        if first_run:
+            granted = (await conn.execute(text(
+                "INSERT INTO balance_transactions "
+                "(id, user_id, kind, amount_dirams, balance_before, balance_after, "
+                " actor_id, reason, material_type, created_at) "
+                "SELECT gen_random_uuid()::text, u.id, 'bonus', :amt, 0, :amt, "
+                "       NULL, 'welcome bonus', NULL, now() "
+                "FROM users u WHERE u.balance_dirams = 0 AND NOT EXISTS ("
+                "  SELECT 1 FROM balance_transactions b "
+                "  WHERE b.user_id = u.id AND b.kind = 'bonus' AND b.reason = 'welcome bonus') "
+                "RETURNING user_id"
+            ), {"amt": WELCOME_BONUS_DIRAMS})).scalars().all()
+            if granted:
+                from app.i18n import get_message
+                await conn.execute(text(
+                    "UPDATE users SET balance_dirams = balance_dirams + :amt WHERE id = ANY(:ids)"
+                ), {"amt": WELCOME_BONUS_DIRAMS, "ids": list(granted)})
+                rows = (await conn.execute(text(
+                    "SELECT id, language FROM users WHERE id = ANY(:ids)"
+                ), {"ids": list(granted)})).all()
+                await conn.execute(text(
+                    "INSERT INTO notifications (id, user_id, body, is_read, created_at) "
+                    "VALUES (gen_random_uuid()::text, :uid, :body, FALSE, now())"
+                ), [{"uid": uid, "body": get_message("welcome_bonus", lang)} for uid, lang in rows])

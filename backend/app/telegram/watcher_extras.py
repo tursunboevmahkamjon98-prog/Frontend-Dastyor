@@ -31,7 +31,7 @@ SITE_URL = "https://rahnamo.tj"
 # --------------------------------------------------------------------
 
 T_TOPUP = "💰 Пур кардани баланс"
-T_TARIFFS = "🎁 Тарифҳо ва аксия"
+T_TARIFFS = "🎁 Тарифҳо ва аксия"  # removed from the menu; old keyboards still send it
 T_BALANCE = "💳 Баланси ман"
 T_HISTORY = "📜 Пардохтҳои ман"
 T_LINK = "🔑 Ворид шудан ба ҳисоб"
@@ -42,7 +42,6 @@ T_LOGOUT = "🚪 Баромад аз ҳисоб"
 TEACHER_COMMANDS = [
     ("start", "Менюи асосӣ"),
     ("pay", "Пур кардани баланс"),
-    ("tariffs", "Тарифҳо ва аксияи солинавӣ"),
     ("balance", "Баланси ман"),
     ("history", "Пардохтҳои ман"),
     ("logout", "Баромад аз ҳисоби Rahnamo"),
@@ -52,7 +51,7 @@ TEACHER_COMMANDS = [
 
 def teacher_keyboard(linked: bool) -> dict:
     rows = [
-        [{"text": T_TOPUP}, {"text": T_TARIFFS}],
+        [{"text": T_TOPUP}],
         [{"text": T_BALANCE}, {"text": T_HISTORY}],
         [{"text": T_ADMIN}, {"text": T_LOGOUT}] if linked else [{"text": T_LINK}, {"text": T_ADMIN}],
     ]
@@ -70,8 +69,7 @@ def welcome_text(name: str | None) -> str:
         f"{hello}\n\n"
         "Ин боти расмии Rahnamo аст. Дар ин ҷо шумо метавонед:\n"
         "• балансатонро бо чек пур кунед,\n"
-        "• баланс ва пардохтҳои худро бинед,\n"
-        "• тарифҳо ва аксияи солинавиро бинед.\n\n"
+        "• баланс ва пардохтҳои худро бинед.\n\n"
         "Тугмаҳои поёнро истифода баред."
     )
 
@@ -103,34 +101,18 @@ def history_text(requests) -> str:
 
 
 # --------------------------------------------------------------------
-# Tariffs and the New Year promo
+# Tariffs (1 somoni = 1 material; the New Year promo is over)
 # --------------------------------------------------------------------
 
 DUSHANBE = timezone(timedelta(hours=5))
 
-# Same three packages as the website's /dashboard/tariffs page.
+# (somoni paid, materials, of which bonus) - kept as triples so links and
+# buttons already sent with a tariff amount keep working.
 TARIFFS: list[tuple[int, int, int]] = [
-    # (somoni paid, materials, of which bonus)
-    (50, 55, 5),
-    (100, 110, 10),
-    (200, 220, 20),
+    (50, 50, 0),
+    (100, 100, 0),
+    (200, 200, 0),
 ]
-
-# A fixed date, not "31 December of the current year": the latter would
-# quietly restart the promo every 1 January.
-PROMO_END = datetime(2026, 12, 31, 23, 59, 59, tzinfo=DUSHANBE)
-
-
-def promo_active(now: datetime | None = None) -> bool:
-    return (now or datetime.now(timezone.utc)) < PROMO_END
-
-
-def countdown_text(now: datetime | None = None) -> str:
-    left = PROMO_END - (now or datetime.now(timezone.utc))
-    total_min = max(0, int(left.total_seconds() // 60))
-    days, rem = divmod(total_min, 24 * 60)
-    hours, minutes = divmod(rem, 60)
-    return f"{days} рӯз {hours} соат {minutes} дақиқа"
 
 
 def tariff_by_somoni(somoni: int) -> tuple[int, int, int] | None:
@@ -141,29 +123,8 @@ def tariff_label(somoni: int) -> str:
     t = tariff_by_somoni(somoni)
     if t is None:
         return f"{somoni} сомонӣ"
-    paid, materials, bonus = t
-    if promo_active():
-        return f"{paid} сомонӣ → {materials} мавод (+{bonus} бонус)"
-    return f"{paid} сомонӣ → {materials - bonus} мавод"
-
-
-def tariffs_text(now: datetime | None = None) -> str:
-    lines = []
-    if promo_active(now):
-        lines.append("🎄 Аксияи солинавӣ!")
-        lines.append(f"То охири аксия: ⏰ {countdown_text(now)}\n")
-    else:
-        lines.append("🎁 Тарифҳо\n")
-    for paid, _materials, _bonus in TARIFFS:
-        lines.append(f"• {tariff_label(paid)}")
-    lines.append("\nТарифро интихоб кунед, пулро гузаронед ва чекро ҳамин ҷо фиристед.")
-    return "\n".join(lines)
-
-
-def tariffs_keyboard() -> dict:
-    return {"inline_keyboard": [
-        [{"text": tariff_label(paid), "callback_data": f"tariff:{paid}"}] for paid, _m, _b in TARIFFS
-    ]}
+    paid, materials, _bonus = t
+    return f"{paid} сомонӣ → {materials} мавод"
 
 
 def parse_start_payload(text_body: str) -> str | None:
