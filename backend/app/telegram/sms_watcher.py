@@ -639,19 +639,24 @@ class SmsWatcherBot:
                 f"лекин дар чек {wx._somoni(scan.amount_dirams)} навишта шудааст.",
                 progress,
             )
+            rows = [[{"text": f"✅ {wx._somoni(scan.amount_dirams)} пур кунед",
+                      "callback_data": "selftopup:mismatch_yes"}]]
+            if scan.amount_dirams > declared:
+                # Paid more than chosen: the teacher may still want only the
+                # amount they picked. Cancelling must not mean losing money,
+                # so this sends the chosen amount and the admin settles the
+                # rest with them.
+                rows.append([{"text": f"📨 Танҳо {wx._somoni(declared)} пур кунед",
+                              "callback_data": "selftopup:mismatch_mine"}])
+            rows.append([{"text": "❌ Бекор", "callback_data": "selftopup:mismatch_no"}])
             await self.client.send_message(
-                chat_id,
-                f"Бо {wx._somoni(scan.amount_dirams)} давом диҳем?",
-                reply_markup={"inline_keyboard": [[
-                    {"text": "✅ Ҳа, ҳамин дуруст", "callback_data": "selftopup:mismatch_yes"},
-                    {"text": "❌ Не, бекор", "callback_data": "selftopup:mismatch_no"},
-                ]]},
+                chat_id, "Чӣ кор кунем?", reply_markup={"inline_keyboard": rows},
             )
             return
 
         await self._submit_receipt(chat_id, declared)
 
-    async def _submit_receipt(self, chat_id: int, dirams: int) -> None:
+    async def _submit_receipt(self, chat_id: int, dirams: int, leftover: int = 0) -> None:
         """Create the request, store the receipt, move it to "pending" and
         put it in front of the admin - then, and only then, tell the
         teacher. Any failure is reported to both sides instead of being
@@ -704,6 +709,8 @@ class SmsWatcherBot:
             + (f"\n🔢 № амалиёт: {scan.reference}" if scan.reference else "")
             + ("\n⚠️ Рақами амалиёт дар дархости дигар ҳам ҳаст!" if "reference_duplicate" in scan.warnings else "")
             + ("\n⚠️ Ин чек қаблан фиристода шуда буд!" if "receipt_duplicate" in scan.warnings else "")
+            + (f"\n\n⚠️ Корбар зиёдтар пардохт кард, вале танҳо {wx._somoni(dirams)} хост.\n"
+               f"Боқимонда {wx._somoni(leftover)} — бо корбар ҳал кунед." if leftover else "")
         )
         keyboard = {"inline_keyboard": [[
             {"text": "✅ Тасдиқ", "callback_data": f"{CB_PAY_OK}:{request.id}"},
@@ -716,7 +723,10 @@ class SmsWatcherBot:
             chat_id,
             f"✅ Чек қабул шуд — {request.public_code}\n"
             f"💰 {wx._somoni(dirams)}\n{read}\n\n"
-            "Чек ба админ фиристода шуд. Пас аз тасдиқ баланс пур мешавад ва ба шумо хабар меояд.",
+            "Чек ба админ фиристода шуд. Пул аз 1 то 30 дақиқа ба ҳисоби шумо ворид мешавад "
+            "ва ба шумо хабар меояд."
+            + (f"\n\n💬 Боқимондаи пули шумо ({wx._somoni(leftover)}) гум намешавад — "
+               f"барои гирифтани он бо админ тамос гиред (тугмаи «{wx.T_ADMIN}»)." if leftover else ""),
             progress,
         )
         await self.client.send_message(chat_id, "Менюи асосӣ 👇", reply_markup=wx.teacher_keyboard(linked))
@@ -1213,14 +1223,26 @@ class SmsWatcherBot:
                 return
             await self._submit_receipt(chat_id, state["declared_dirams"])
             return
-        if data in ("selftopup:mismatch_yes", "selftopup:mismatch_no"):
+        if data in ("selftopup:mismatch_yes", "selftopup:mismatch_no", "selftopup:mismatch_mine"):
             await self.client.call("answerCallbackQuery", {"callback_query_id": callback_id})
             state = self._selftopup.get(chat_id)
             if state is None or state.get("stage") not in ("mismatch", "unread"):
                 return
             if data == "selftopup:mismatch_no":
                 self._selftopup.pop(chat_id, None)
-                await self.client.send_message(chat_id, "Бекор карда шуд. Барои аз нав кӯшиш кардан, чекро дубора фиристед.")
+                await self.client.send_message(
+                    chat_id,
+                    "Бекор карда шуд. Барои аз нав кӯшиш кардан, чекро дубора фиристед.\n"
+                    f"Агар пулро аллакай фиристода бошед — тугмаи «{wx.T_ADMIN}»-ро пахш кунед.",
+                )
+                return
+            if data == "selftopup:mismatch_mine":
+                if state.get("stage") != "mismatch" or state["ocr_amount"] <= state["declared_dirams"]:
+                    return
+                await self._submit_receipt(
+                    chat_id, state["declared_dirams"],
+                    leftover=state["ocr_amount"] - state["declared_dirams"],
+                )
                 return
             await self._submit_receipt(chat_id, state["ocr_amount"])
             return
