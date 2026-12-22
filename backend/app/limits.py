@@ -182,6 +182,9 @@ async def refund(charge: Charge, material_types: list[str] | None = None,
                               before=after - item.dirams, after=after,
                               material_type=item.material_type, reason=reason)
             await db.commit()
+        # Given back once: a later refund() of the same charge skips these.
+        given = {id(item) for item in pending}
+        charge.items = [item for item in charge.items if id(item) not in given]
         logger.info(f"Refunded {len(pending)} generation(s) to user {charge.user_id}: {reason}")
     except Exception as e:
         logger.error(

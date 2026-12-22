@@ -90,6 +90,10 @@ class TelegramSettings(BaseSettings):
     # larger of this flat amount or 15% of the requested amount applies.
     TELEGRAM_SMS_MATCH_TOLERANCE_DIRAMS: int = 1000
 
+    # Where the payment bot reaches the backend to make a material for a
+    # teacher. The compose service name; override when run outside Docker.
+    TELEGRAM_BACKEND_URL: str = "http://backend:8001"
+
     # Receipt upload limits.
     TELEGRAM_MAX_RECEIPT_BYTES: int = 8 * 1024 * 1024
     TELEGRAM_ALLOWED_RECEIPT_MIME: str = (

@@ -1669,33 +1669,68 @@ async def generate_from_book(data: BookGenerateRequest, user: User = Depends(get
     return await _generate_all_impl(request_data, user, db, source)
 
 
+class _GenerationJob:
+    """A paid generation that runs beside its response stream.
+
+    The stream is torn down when the client goes away (phone lost signal, tab
+    closed). The job must then either be cancelled, which refunds the teacher,
+    or finish saving. Left alone it would run to the end and keep the money
+    for materials that were never committed.
+    """
+
+    # The event loop holds only weak references to tasks.
+    _running: set[asyncio.Task] = set()
+
+    def __init__(self, data: GenerateAllRequest, user: User, source: dict | None = None):
+        self._saving = False
+        self.task = asyncio.create_task(self._run(data, user, source))
+        self._running.add(self.task)
+        self.task.add_done_callback(self._finished)
+
+    async def _run(self, data: GenerateAllRequest, user: User, source: dict | None) -> dict:
+        async with async_session() as db:
+            payload = await _generate_all_impl(data, user, db, source)
+            self._saving = True
+            await asyncio.wait_for(db.commit(), timeout=20.0)
+            return payload
+
+    def _finished(self, task: asyncio.Task) -> None:
+        self._running.discard(task)
+        if not task.cancelled():
+            task.exception()  # seen, even when nobody is left to read it
+
+    def abandon(self) -> None:
+        if not self.task.done() and not self._saving:
+            logger.info("generation stream closed early, cancelling and refunding")
+            self.task.cancel()
+
+
 @router.post("/generate-from-book-stream")
 async def generate_from_book_stream(data: BookGenerateRequest, request: Request,
                                     user: User = Depends(get_current_user)):
     request_data, source = _book_selection(data, user)
     async def event_stream():
-        async with async_session() as db:
-            task = asyncio.create_task(_generate_all_impl(request_data, user, db, source))
-            try:
-                yield _keepalive_frame()
-                while True:
-                    try:
-                        payload = await asyncio.wait_for(asyncio.shield(task), timeout=GENERATE_KEEPALIVE_SECONDS)
-                        break
-                    except asyncio.TimeoutError:
-                        if await request.is_disconnected():
-                            task.cancel()
-                            return
-                        yield _keepalive_frame()
-                await asyncio.wait_for(db.commit(), timeout=20.0)
-                yield f"data: {json.dumps({'type': 'complete', **payload}, ensure_ascii=False)}\n\n"
-            except HTTPException as exc:
-                await db.rollback()
-                yield f"data: {json.dumps({'type': 'error', 'message': exc.detail, 'status': exc.status_code}, ensure_ascii=False)}\n\n"
-            except Exception as exc:
-                await db.rollback()
-                logger.error(f"generate-from-book-stream failed for user {user.id}: {exc}", exc_info=True)
-                yield f"data: {json.dumps({'type': 'error', 'message': get_message('ai_busy', data.language)}, ensure_ascii=False)}\n\n"
+        job = _GenerationJob(request_data, user, source)
+        try:
+            yield _keepalive_frame()
+            while True:
+                try:
+                    payload = await asyncio.wait_for(asyncio.shield(job.task), timeout=GENERATE_KEEPALIVE_SECONDS)
+                    break
+                except asyncio.TimeoutError:
+                    if job.task.done():
+                        raise
+                    if await request.is_disconnected():
+                        return
+                    yield _keepalive_frame()
+            yield f"data: {json.dumps({'type': 'complete', **payload}, ensure_ascii=False)}\n\n"
+        except HTTPException as exc:
+            yield f"data: {json.dumps({'type': 'error', 'message': exc.detail, 'status': exc.status_code}, ensure_ascii=False)}\n\n"
+        except Exception as exc:
+            logger.error(f"generate-from-book-stream failed for user {user.id}: {exc}", exc_info=True)
+            yield f"data: {json.dumps({'type': 'error', 'message': get_message('ai_busy', data.language)}, ensure_ascii=False)}\n\n"
+        finally:
+            job.abandon()
     return StreamingResponse(event_stream(), media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "Connection": "keep-alive"})
 
@@ -1881,38 +1916,34 @@ async def generate_all_stream(
     user: User = Depends(get_current_user),
 ):
     async def event_stream():
-        async with async_session() as db:
-            task = asyncio.create_task(_generate_all_impl(data, user, db))
-            try:
-                yield _keepalive_frame()
-                while True:
-                    try:
-                        payload = await asyncio.wait_for(
-                            asyncio.shield(task), timeout=GENERATE_KEEPALIVE_SECONDS
-                        )
-                        break
-                    except asyncio.TimeoutError:
-                        if await request.is_disconnected():
-                            logger.info(
-                                f"generate-all-stream: client disconnected, stopping for user {user.id}"
-                            )
-                            task.cancel()
-                            return
-                        yield _keepalive_frame()
+        job = _GenerationJob(data, user)
+        try:
+            yield _keepalive_frame()
+            while True:
+                try:
+                    payload = await asyncio.wait_for(
+                        asyncio.shield(job.task), timeout=GENERATE_KEEPALIVE_SECONDS
+                    )
+                    break
+                except asyncio.TimeoutError:
+                    if job.task.done():
+                        raise
+                    if await request.is_disconnected():
+                        return
+                    yield _keepalive_frame()
 
-                await asyncio.wait_for(db.commit(), timeout=20.0)
-                yield f"data: {json.dumps({'type': 'complete', **payload}, ensure_ascii=False)}\n\n"
+            yield f"data: {json.dumps({'type': 'complete', **payload}, ensure_ascii=False)}\n\n"
 
-            except HTTPException as e:
-                await db.rollback()
-                yield f"data: {json.dumps({'type': 'error', 'message': e.detail}, ensure_ascii=False)}\n\n"
-            except Exception as e:
-                await db.rollback()
-                logger.error(
-                    f"generate-all-stream error for user {user.id}: {str(e)}", exc_info=True
-                )
-                message = get_message("ai_busy", data.language)
-                yield f"data: {json.dumps({'type': 'error', 'message': message}, ensure_ascii=False)}\n\n"
+        except HTTPException as e:
+            yield f"data: {json.dumps({'type': 'error', 'message': e.detail}, ensure_ascii=False)}\n\n"
+        except Exception as e:
+            logger.error(
+                f"generate-all-stream error for user {user.id}: {str(e)}", exc_info=True
+            )
+            message = get_message("ai_busy", data.language)
+            yield f"data: {json.dumps({'type': 'error', 'message': message}, ensure_ascii=False)}\n\n"
+        finally:
+            job.abandon()
 
     return StreamingResponse(
         event_stream(),
