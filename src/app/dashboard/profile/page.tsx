@@ -3,12 +3,13 @@
 import { useState, FormEvent, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { LogOut, Lock, Languages, ChevronRight, X, Loader2, Camera, Trash2, ShieldCheck, Wallet } from "lucide-react";
+import { LogOut, ChevronRight, X, Loader2, Camera, Trash2, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { authApi, ApiError, API_ORIGIN } from "@/lib/api";
 import { LANGUAGES, LANGUAGE_LABEL_KEYS } from "@/lib/material-types";
 import { useT, useLocale } from "@/lib/i18n";
 import { localeFromAccountLanguage } from "@/lib/messages";
+import Art3D, { type Art } from "@/components/Art3D";
 import BillingLink from "@/components/BillingLink";
 import { isStrongPassword, MIN_PASSWORD_LENGTH } from "@/lib/password";
 import SnowCorner from "@/components/winter/SnowCorner";
@@ -16,7 +17,7 @@ import SnowCorner from "@/components/winter/SnowCorner";
 const FIELD =
   "w-full rounded-xl border border-border bg-white px-4 py-2.5 text-sm text-text-primary shadow-[inset_0_2px_3px_rgba(0,0,0,0.04)] outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/10";
 const BUTTON_3D =
-  "w-full rounded-xl bg-gradient-to-b from-primary-light to-primary py-2.5 text-sm font-semibold text-white shadow-[0_4px_0_0_var(--color-primary-dark),0_10px_20px_-6px_rgba(220,38,38,0.4)] transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_5px_0_0_var(--color-primary-dark),0_12px_24px_-6px_rgba(220,38,38,0.45)] active:translate-y-0.5 active:shadow-[0_1px_0_0_var(--color-primary-dark)] disabled:pointer-events-none disabled:opacity-60";
+  "w-full rounded-xl py-2.5 text-sm font-semibold disabled:pointer-events-none disabled:opacity-60 btn-3d";
 
 export default function ProfilePage() {
   const t = useT();
@@ -39,28 +40,26 @@ export default function ProfilePage() {
 
       {}
       <BillingLink
-        className="group relative mb-6 flex items-center gap-4 rounded-2xl border border-border-light bg-white p-4 shadow-[0_3px_0_0_var(--color-border-light),0_14px_28px_-12px_rgba(220,38,38,0.1)] transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_4px_0_0_var(--color-border-light),0_18px_32px_-12px_rgba(220,38,38,0.16)]"
+        className="group relative mb-6 flex items-center gap-3 rounded-2xl border border-border-light bg-white p-4 shadow-[0_3px_0_0_var(--color-border-light),0_14px_28px_-12px_rgba(220,38,38,0.1)] transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_4px_0_0_var(--color-border-light),0_18px_32px_-12px_rgba(220,38,38,0.16)]"
       >
         <SnowCorner className="pointer-events-none absolute -top-2.5 -left-1 h-6 w-11" />
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary-50 shadow-[inset_0_-2px_3px_rgba(0,0,0,0.06),inset_0_1px_1px_rgba(255,255,255,0.8)] transition group-hover:scale-110">
-          <Wallet className="h-5 w-5 text-primary" />
-        </div>
+        <Art3D name="hamyon" size={64} className="-my-2 h-12 w-12 sm:h-16 sm:w-16 transition group-hover:scale-110" />
         <div className="min-w-0 flex-1">
           <p className="text-xs text-text-tertiary">{t("billing.current")}</p>
-          <p className="text-xl font-bold text-text-primary">
+          <p className="whitespace-nowrap text-xl font-bold text-text-primary">
             {user.balance_somoni.toFixed(2)} {t("nav.somoni")}
           </p>
         </div>
         {}
-        <span className="shrink-0 rounded-xl bg-gradient-to-b from-primary-light to-primary px-4 py-2.5 text-xs font-semibold text-white shadow-[0_3px_0_0_var(--color-primary-dark)]">
+        <span className="shrink-0 rounded-xl px-3 py-2.5 text-xs font-semibold btn-3d">
           {t("profile.topUp")}
         </span>
       </BillingLink>
 
       <div className="relative mb-6 divide-y divide-border-light overflow-hidden rounded-2xl border border-border-light bg-white shadow-[0_3px_0_0_var(--color-border-light),0_14px_28px_-12px_rgba(0,0,0,0.06)]">
         <SnowCorner className="pointer-events-none absolute top-0 left-2 z-10 h-5 w-9" />
-        <MenuRow icon={Lock} label={t("profile.password")} onClick={() => setOpenModal("password")} />
-        <MenuRow icon={Languages} label={t("profile.language")} value={user.language} onClick={() => setOpenModal("language")} />
+        <MenuRow art="qulf" label={t("profile.password")} onClick={() => setOpenModal("password")} />
+        <MenuRow art="globus" label={t("profile.language")} value={user.language} onClick={() => setOpenModal("language")} />
       </div>
 
       {}
@@ -70,7 +69,7 @@ export default function ProfilePage() {
           className="relative mb-6 flex w-full items-center gap-3 rounded-2xl border border-primary/20 bg-primary-50 p-4 shadow-[0_3px_0_0_rgba(220,38,38,0.15)] transition-all duration-150 hover:-translate-y-0.5"
         >
           <SnowCorner className="pointer-events-none absolute -top-2 -left-1 h-5 w-9" />
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-b from-primary-light to-primary text-white shadow-[0_2px_0_0_var(--color-primary-dark)]">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg btn-3d btn-3d-sm">
             <ShieldCheck className="h-4 w-4" />
           </div>
           <span className="flex-1 text-left text-sm font-semibold text-primary-dark">{t("profile.adminPanel")}</span>
@@ -183,7 +182,7 @@ function AvatarUploader({
           onClick={() => fileInputRef.current?.click()}
           disabled={busy}
           aria-label={t("profile.changePhoto")}
-          className="absolute -bottom-1 -right-1 flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-gradient-to-b from-primary-light to-primary text-white shadow-[0_2px_0_0_var(--color-primary-dark)] transition-all duration-150 hover:-translate-y-0.5 disabled:pointer-events-none disabled:opacity-60"
+          className="absolute -bottom-1 -right-1 flex h-8 w-8 items-center justify-center rounded-full border-2 border-white disabled:pointer-events-none disabled:opacity-60 btn-3d btn-3d-sm"
         >
           <Camera className="h-3.5 w-3.5" />
         </button>
@@ -205,21 +204,19 @@ function AvatarUploader({
 }
 
 function MenuRow({
-  icon: Icon,
+  art,
   label,
   value,
   onClick,
 }: {
-  icon: typeof Lock;
+  art: Art;
   label: string;
   value?: string;
   onClick: () => void;
 }) {
   return (
     <button onClick={onClick} className="flex w-full items-center gap-3 p-4 text-left transition hover:bg-surface-muted">
-      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-50 shadow-[inset_0_-2px_3px_rgba(0,0,0,0.06),inset_0_1px_1px_rgba(255,255,255,0.8)]">
-        <Icon className="h-4 w-4 text-primary" />
-      </div>
+      <Art3D name={art} size={40} className="-my-1" />
       <span className="flex-1 text-sm font-medium text-text-primary">{label}</span>
       {value && <span className="text-xs text-text-tertiary">{value}</span>}
       <ChevronRight className="h-4 w-4 text-text-tertiary" />
@@ -338,7 +335,7 @@ function LanguageModal({
             disabled={saving !== null}
             className={`flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left text-sm font-medium transition-all duration-150 ${
               current === lang
-                ? "border-primary bg-gradient-to-b from-primary-light to-primary text-white shadow-[0_3px_0_0_var(--color-primary-dark)]"
+                ? "border-primary btn-3d"
                 : "border-border bg-white text-text-primary hover:-translate-y-0.5"
             }`}
           >

@@ -36,7 +36,7 @@ const selectCls =
 const pillBtn =
   "rounded-lg border border-border-light bg-white px-2.5 py-1.5 text-xs font-medium text-text-secondary transition hover:border-primary/30 hover:text-primary disabled:pointer-events-none disabled:opacity-50";
 const primaryBtn =
-  "rounded-lg bg-gradient-to-b from-primary-light to-primary px-3 py-1.5 text-xs font-semibold text-white shadow-[0_2px_0_0_var(--color-primary-dark)] transition hover:-translate-y-0.5 disabled:pointer-events-none disabled:opacity-60";
+  "rounded-lg px-3 py-1.5 text-xs font-semibold disabled:pointer-events-none disabled:opacity-60 btn-3d";
 
 function card(extra = "") {
   return `rounded-[20px] border border-border-light bg-white p-4 shadow-card sm:p-5 ${extra}`;

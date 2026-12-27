@@ -1,5 +1,6 @@
 "use client";
 
+import Art3D from "@/components/Art3D";
 import Reveal from "@/components/Reveal";
 import { useT } from "@/lib/i18n";
 import WinterForest from "@/components/winter/WinterForest";
@@ -10,13 +11,9 @@ const ROW_2 = [1, 3, 5] as const;
 
 function Card({ id }: { id: (typeof FEATURES)[number]["id"] }) {
   const t = useT();
-  const feature = FEATURES.find((f) => f.id === id)!;
-  const Icon = feature.icon;
   return (
-    <div className="flex w-72 shrink-0 items-start gap-3 rounded-2xl border border-border-light bg-white px-4 py-4 shadow-[0_2px_0_0_var(--color-border-light),0_12px_24px_-16px_rgba(41,19,21,0.18)] transition hover:-translate-y-0.5 hover:shadow-[0_3px_0_0_var(--color-primary-50),0_16px_28px_-14px_rgba(220,38,38,0.22)]">
-      <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${feature.bg} shadow-[inset_0_-2px_4px_rgba(0,0,0,0.08),inset_0_1px_1px_rgba(255,255,255,0.8)]`}>
-        <Icon className={`h-4.5 w-4.5 ${feature.color}`} />
-      </span>
+    <div className="flex w-72 shrink-0 items-center gap-3 rounded-2xl border border-border-light bg-white px-4 py-4 shadow-[0_2px_0_0_var(--color-border-light),0_12px_24px_-16px_rgba(41,19,21,0.18)] transition hover:-translate-y-0.5 hover:shadow-[0_3px_0_0_var(--color-primary-50),0_16px_28px_-14px_rgba(220,38,38,0.22)]">
+      <Art3D name={id} size={64} className="-my-1" />
       <span className="min-w-0">
         <span className="block text-sm font-semibold text-text-primary">{t(featureTitleKey(id))}</span>
         <span className="mt-0.5 line-clamp-2 block text-xs leading-relaxed text-text-tertiary">{t(featureDescKey(id))}</span>

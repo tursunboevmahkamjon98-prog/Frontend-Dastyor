@@ -6,7 +6,11 @@ import { LOCALES } from "@/lib/messages";
 
 
 
-export default function LocaleSwitcher({ className = "" }: { className?: string }) {
+export default function LocaleSwitcher({ className = "", compact = false }: {
+  className?: string;
+  /** Two-letter codes until there is room for the full names. */
+  compact?: boolean;
+}) {
   const { locale, setLocale } = useLocale();
 
   return (
@@ -31,8 +35,8 @@ export default function LocaleSwitcher({ className = "" }: { className?: string 
             }`}
           >
             {}
-            <span className="sm:hidden">{short}</span>
-            <span className="hidden sm:inline">{label}</span>
+            <span className={compact ? "min-[90rem]:hidden" : "sm:hidden"}>{short}</span>
+            <span className={compact ? "hidden min-[90rem]:inline" : "hidden sm:inline"}>{label}</span>
           </button>
         );
       })}

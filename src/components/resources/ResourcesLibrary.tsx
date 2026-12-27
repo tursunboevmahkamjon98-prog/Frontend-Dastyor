@@ -2,12 +2,13 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { FileText, Search, Download, Loader2, BookOpen, ArrowLeft, Eye, ChevronRight, X } from "lucide-react";
+import { FileText, Search, Download, Loader2, ArrowLeft, Eye, ChevronRight, X } from "lucide-react";
 import { publicBooksApi, type BookLibraryItem } from "@/lib/book-api";
 import { useT } from "@/lib/i18n";
 import type { MessageKey } from "@/lib/messages";
 import { CLASSES, SUBJECTS, SUBJECT_LABEL_KEYS, getSubjectAccent } from "@/lib/material-types";
-import Reveal from "@/components/Reveal";
+import Art3D from "@/components/Art3D";
+import PageHero from "@/components/PageHero";
 
 const FIELD =
   "w-full rounded-xl border border-border bg-white px-4 py-3 text-sm text-text-primary shadow-[inset_0_2px_3px_rgba(0,0,0,0.04)] outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/10";
@@ -110,7 +111,7 @@ function GradeTile({ label, active, onClick }: { label: string; active: boolean;
       aria-pressed={active}
       className={`shrink-0 rounded-full px-4 py-2 text-sm font-semibold transition ${
         active
-          ? "bg-primary text-white shadow-[0_3px_0_0_var(--color-primary-dark)]"
+          ? "btn-3d"
           : "border border-border-light bg-white text-text-secondary hover:border-primary/30 hover:text-primary-dark"
       }`}
     >
@@ -193,7 +194,7 @@ function BookCard({ book, compact = false }: { book: BookLibraryItem; compact?: 
           <a
             href={publicBooksApi.downloadUrl(book.id)}
             download
-            className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full bg-gradient-to-b from-primary-light to-primary px-2 text-xs font-semibold text-white shadow-[0_3px_0_0_var(--color-primary-dark)] transition hover:-translate-y-0.5"
+            className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full px-2 text-xs font-semibold btn-3d btn-3d-sm"
           >
             <Download className="h-3.5 w-3.5" />
             {t("resources.download")}
@@ -226,7 +227,7 @@ function PagedGrid({ books }: { books: BookLibraryItem[] }) {
         <div className="mt-6 flex justify-center">
           <button
             onClick={() => setShown((n) => n + PAGE)}
-            className="rounded-full border border-border-light bg-white px-5 py-2.5 text-sm font-semibold text-text-secondary transition hover:border-primary/30 hover:text-primary-dark"
+            className="btn-3d btn-3d-white rounded-full px-6 py-2.5 text-sm font-semibold"
           >
             {t("resources.showMore")} ({books.length - shown})
           </button>
@@ -336,16 +337,13 @@ export default function ResourcesLibrary() {
     tab === "other" ? "flat" : query ? "search" : grade === ALL ? "shelves" : "subjects";
 
   return (
-    <section className="mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-6 sm:py-14">
-      <Link href="/" className="mb-6 inline-flex items-center gap-2 text-sm text-text-secondary hover:text-primary">
+    <section className="mx-auto w-full max-w-6xl flex-1 px-4 pb-14 pt-11 sm:px-6">
+      <Link href="/" className="mb-3 inline-flex items-center gap-2 text-sm text-text-secondary hover:text-primary">
         <ArrowLeft className="h-4 w-4" />
         {t("common.back")}
       </Link>
 
-      <Reveal className="mx-auto mb-8 max-w-xl text-center">
-        <h1 className="text-2xl font-bold text-text-primary sm:text-3xl">{t("resources.title")}</h1>
-        <p className="mt-3 text-text-secondary">{t("resources.subtitle")}</p>
-      </Reveal>
+      <PageHero art="kutubxona" title={t("resources.title")} subtitle={t("resources.subtitle")} />
 
       <div className="mb-6 flex justify-center">
         <div className="inline-flex rounded-full border border-border-light bg-white p-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)]">
@@ -355,7 +353,7 @@ export default function ResourcesLibrary() {
               onClick={() => setTab(value)}
               aria-pressed={tab === value}
               className={`rounded-full px-4 py-2 text-sm font-semibold transition ${
-                tab === value ? "bg-primary text-white shadow-[0_3px_0_0_var(--color-primary-dark)]" : "text-text-secondary hover:text-primary-dark"
+                tab === value ? "btn-3d" : "text-text-secondary hover:text-primary-dark"
               }`}
             >
               {t(value === "book" ? "resources.tab.books" : "resources.tab.other")}
@@ -421,7 +419,7 @@ export default function ResourcesLibrary() {
           <p>{t("resources.error")}</p>
           <button
             onClick={() => setReloadToken((n) => n + 1)}
-            className="rounded-full bg-primary px-5 py-2 text-sm font-semibold text-white shadow-[0_3px_0_0_var(--color-primary-dark)] transition hover:-translate-y-0.5"
+            className="rounded-full px-5 py-2 text-sm font-semibold btn-3d"
           >
             {t("resources.retry")}
           </button>
@@ -434,7 +432,7 @@ export default function ResourcesLibrary() {
 
           {visible.length === 0 ? (
             <div className="flex flex-col items-center gap-3 py-16 text-text-secondary">
-              <BookOpen className="h-8 w-8 text-text-tertiary" />
+              <Art3D name="kutubxona" size={112} />
               <p>{t("resources.empty")}</p>
             </div>
           ) : view === "shelves" ? (

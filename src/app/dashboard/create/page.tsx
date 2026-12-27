@@ -15,7 +15,8 @@ import LessonDesignPanel, {
 } from "@/components/dashboard/LessonDesignPanel";
 import { lessonFrameworkFor } from "@/lib/lesson-frameworks";
 import { consumeWasBackNavigation } from "@/lib/back-navigation";
-import SnowEdge from "@/components/winter/SnowEdge";
+import Art3D from "@/components/Art3D";
+import PageHero from "@/components/PageHero";
 import SnowCorner from "@/components/winter/SnowCorner";
 import {
   MATERIAL_TYPE_CONFIG, MATERIAL_TYPE_LABEL_KEY, LANGUAGES, LANGUAGE_LABEL_KEYS, LEVELS, CLASSES, SUBJECTS,
@@ -527,13 +528,9 @@ export default function CreatePage() {
 
           <div className="mt-7 grid gap-2 sm:grid-cols-2">
             {selected.map((type, index) => {
-              const config = MATERIAL_TYPE_CONFIG[type];
-              const Icon = config.icon;
               return (
                 <div key={type} className="flex items-center gap-3 rounded-xl border border-border-light bg-surface-muted/60 px-3 py-3">
-                  <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ${config.bg}`}>
-                    <Icon className={`h-4 w-4 ${config.color}`} />
-                  </span>
+                  <Art3D name={type} size={44} />
                   <span className="min-w-0 flex-1 truncate text-sm font-medium text-text-primary">
                     {t(MATERIAL_TYPE_LABEL_KEY[type])}
                   </span>
@@ -598,7 +595,7 @@ export default function CreatePage() {
         />
         <div className="relative mb-6 overflow-hidden rounded-3xl border border-border-light bg-gradient-to-br from-primary-50/60 via-white to-white p-5 shadow-[0_4px_0_0_var(--color-border-light),0_20px_40px_-14px_rgba(220,38,38,0.12)] sm:p-7">
           <div className="relative flex items-center gap-3.5">
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-b from-primary-light to-primary text-white shadow-[0_3px_0_0_var(--color-primary-dark),0_10px_20px_-6px_rgba(220,38,38,0.4)]">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl btn-3d">
               <Check className="h-6 w-6" />
             </span>
             <div>
@@ -625,9 +622,7 @@ export default function CreatePage() {
 
         <div className="space-y-3">
           {made.map((type) => {
-            const cfg = MATERIAL_TYPE_CONFIG[type];
             const id = result.ids?.[type];
-            const Icon = cfg.icon;
             return (
               <button
                 key={type}
@@ -635,9 +630,7 @@ export default function CreatePage() {
                 disabled={!id}
                 className="flex w-full items-center gap-3 rounded-2xl border border-border-light bg-white p-4 text-left shadow-[0_2px_0_0_var(--color-border-light)] transition-all duration-150 hover:-translate-y-0.5 hover:border-primary/20 hover:shadow-[0_3px_0_0_var(--color-primary-50),0_10px_20px_-10px_rgba(220,38,38,0.15)] disabled:pointer-events-none disabled:opacity-60"
               >
-                <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${cfg.bg} shadow-[inset_0_-2px_3px_rgba(0,0,0,0.08),inset_0_1px_1px_rgba(255,255,255,0.8)]`}>
-                  <Icon className={`h-5 w-5 ${cfg.color}`} />
-                </span>
+                <Art3D name={type} size={52} />
                 <span className="flex-1 font-semibold text-text-primary">
                   {t(MATERIAL_TYPE_LABEL_KEY[type])}
                 </span>
@@ -684,15 +677,7 @@ export default function CreatePage() {
         style={{ animation: "landing-blob-drift 24s ease-in-out infinite", animationDelay: "-8s" }}
         aria-hidden
       />
-      <div className="relative mb-6 overflow-hidden rounded-3xl border border-border-light bg-gradient-to-br from-primary-50/60 via-white to-white p-5 shadow-[0_4px_0_0_var(--color-border-light),0_20px_40px_-14px_rgba(220,38,38,0.12)] sm:p-7">
-        <div
-          className="pointer-events-none absolute -right-14 -top-14 h-48 w-48 rounded-full bg-primary/[0.08] blur-3xl"
-          aria-hidden
-        />
-        <SnowEdge className="pointer-events-none absolute inset-x-0 top-0 h-5 w-full" />
-        <h1 className="relative text-2xl font-bold text-text-primary">{t("create.title")}</h1>
-        <p className="relative mt-1 text-sm text-text-secondary">{t("create.prompt")}</p>
-      </div>
+      <PageHero art="step2" title={t("create.title")} subtitle={t("create.prompt")} className="max-lg:mt-7" />
 
       {error && (
         <div className="mb-4 rounded-xl bg-primary-50 px-4 py-3 text-sm text-primary-dark">{error}</div>
@@ -869,8 +854,6 @@ export default function CreatePage() {
 
       <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3">
         {TYPES.map((type) => {
-          const cfg = MATERIAL_TYPE_CONFIG[type];
-          const Icon = cfg.icon;
           const on = selected.includes(type);
           return (
             <button
@@ -885,14 +868,12 @@ export default function CreatePage() {
               }`}
             >
               <SnowCorner className="pointer-events-none absolute -top-2 -left-1 h-5 w-9" />
-              <span className={`flex h-12 w-12 items-center justify-center rounded-xl ${cfg.bg} shadow-[inset_0_-2px_3px_rgba(0,0,0,0.08),inset_0_1px_1px_rgba(255,255,255,0.85)]`}>
-                <Icon className={`h-6 w-6 ${cfg.color}`} />
-              </span>
+              <Art3D name={type} size={72} />
               <span className="text-sm font-semibold text-text-primary">
                 {t(MATERIAL_TYPE_LABEL_KEY[type])}
               </span>
               {on && (
-                <span className="absolute right-3 top-3 flex h-5 w-5 items-center justify-center rounded-full bg-gradient-to-b from-primary-light to-primary text-white shadow-[0_2px_0_0_var(--color-primary-dark)]">
+                <span className="absolute right-3 top-3 flex h-5 w-5 items-center justify-center rounded-full btn-3d">
                   <Check className="h-3 w-3" />
                 </span>
               )}
@@ -928,7 +909,7 @@ export default function CreatePage() {
                   onClick={() => setTestType(tt.value)}
                   className={`rounded-xl border px-3.5 py-2 text-sm font-semibold transition-all duration-150 ${
                     testType === tt.value
-                      ? "border-primary bg-gradient-to-b from-primary-light to-primary text-white shadow-[0_3px_0_0_var(--color-primary-dark)]"
+                      ? "border-primary btn-3d"
                       : "border-border bg-white text-text-primary hover:border-primary/40"
                   }`}
                 >
@@ -978,7 +959,7 @@ export default function CreatePage() {
                   <button
                     type="submit"
                     disabled={!customClarification.trim()}
-                    className="rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-primary-dark disabled:pointer-events-none disabled:opacity-50"
+                    className="rounded-lg px-4 py-2.5 text-sm font-semibold disabled:pointer-events-none disabled:opacity-50 btn-3d"
                   >
                     {t("create.clarifyContinue")}
                   </button>
@@ -1007,7 +988,7 @@ export default function CreatePage() {
       {!clarifyQuestion && <button
         onClick={submit}
         disabled={!topic.trim() || selected.length === 0 || !librarySource || librarySelecting}
-        className="relative mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-primary-light to-primary py-3.5 text-sm font-semibold text-white shadow-[0_4px_0_0_var(--color-primary-dark),0_12px_24px_-6px_rgba(220,38,38,0.4)] transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_5px_0_0_var(--color-primary-dark),0_16px_28px_-6px_rgba(220,38,38,0.45)] active:translate-y-0.5 active:shadow-[0_1px_0_0_var(--color-primary-dark)] disabled:pointer-events-none disabled:opacity-50"
+        className="relative mt-2 flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-semibold disabled:pointer-events-none disabled:opacity-50 btn-3d"
       >
         <SnowCorner className="pointer-events-none absolute -top-2.5 -left-1 h-6 w-11" />
         <Sparkles className="h-4 w-4" />
@@ -1042,7 +1023,7 @@ function CountPicker({
             onClick={() => onChange(n)}
             className={`min-w-[3.5rem] rounded-xl border px-4 py-2 text-sm font-semibold transition-all duration-150 ${
               value === n
-                ? "border-primary bg-gradient-to-b from-primary-light to-primary text-white shadow-[0_3px_0_0_var(--color-primary-dark)]"
+                ? "border-primary btn-3d"
                 : "border-border bg-white text-text-primary hover:border-primary/40"
             }`}
           >

@@ -6,6 +6,8 @@ import { Search, Star, Trash2, Undo2, CheckSquare, Square, X, Copy, Loader2, Dow
 import { materialsApi, downloadMaterial, MaterialOut, MaterialType } from "@/lib/api";
 import { MATERIAL_TYPE_CONFIG, LIBRARY_TYPES, MATERIAL_TYPE_LABEL_KEY } from "@/lib/material-types";
 import { useT } from "@/lib/i18n";
+import Art3D from "@/components/Art3D";
+import PageHero from "@/components/PageHero";
 import SnowCorner from "@/components/winter/SnowCorner";
 
 type Item = MaterialOut & { type: MaterialType };
@@ -241,20 +243,10 @@ export default function MaterialsPage() {
 
   return (
     <div className="mx-auto max-w-3xl px-4 pt-8 sm:px-6 lg:max-w-5xl lg:px-8">
-      <div className="mb-1 flex items-start justify-between gap-3">
-        <h1 className="text-2xl font-bold text-text-primary">{t("materials.title")}</h1>
-        {!isEmpty && filteredItems.length > 0 && (
-          <button
-            onClick={() => (selectMode ? exitSelectMode() : setSelectMode(true))}
-            className="shrink-0 rounded-lg px-2.5 py-1 text-sm font-medium text-primary hover:bg-primary-50"
-          >
-            {selectMode ? t("materials.cancel") : t("materials.select")}
-          </button>
-        )}
-      </div>
-      <p className="mb-5 text-sm text-text-secondary">{t("materials.subtitle")}</p>
+      <PageHero art="papka" title={t("materials.title")} subtitle={t("materials.subtitle")} className="max-lg:mt-7 lg:mr-14" />
 
-      <div className="relative mb-4">
+      <div className="mb-4 flex items-center gap-2">
+      <div className="relative flex-1">
         <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-text-tertiary" />
         <input
           value={query}
@@ -263,14 +255,24 @@ export default function MaterialsPage() {
           className="w-full rounded-xl border border-border bg-white py-2.5 pl-10 pr-4 text-sm text-text-primary shadow-[inset_0_2px_3px_rgba(0,0,0,0.04)] outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/10"
         />
       </div>
+        {!isEmpty && filteredItems.length > 0 && (
+          <button
+            onClick={() => (selectMode ? exitSelectMode() : setSelectMode(true))}
+            className="shrink-0 btn-3d btn-3d-white btn-3d-sm rounded-xl px-4 py-2.5 text-sm font-semibold"
+          >
+            {selectMode ? t("materials.cancel") : t("materials.select")}
+          </button>
+        )}
+      </div>
 
-      <div className="mb-3 flex gap-2 overflow-x-auto pb-1">
+      <div className="mb-3 flex gap-2 overflow-x-auto pb-2 pt-1">
         <TabChip active={tab === "all"} onClick={() => changeTab("all")}>
           {t("materials.all")}
         </TabChip>
         {}
         {LIBRARY_TYPES.map((type) => (
           <TabChip key={type} active={tab === type} onClick={() => changeTab(type)}>
+            <Art3D name={type} size={24} className="-my-1 -ml-1" />
             {t(MATERIAL_TYPE_LABEL_KEY[type])}
           </TabChip>
         ))}
@@ -304,21 +306,18 @@ export default function MaterialsPage() {
       {loading ? (
         <p className="py-10 text-center text-sm text-text-secondary">{t("common.loading")}</p>
       ) : isEmpty ? (
-        <p className="py-10 text-center text-sm text-text-secondary">
+        <div className="flex flex-col items-center gap-2 py-8 text-center text-sm text-text-secondary">
+          <Art3D name="papka" size={96} />
           {query || subjectFilter !== "all" || gradeFilter !== "all" ? t("materials.nothingFound") : t("materials.empty")}
-        </p>
+        </div>
       ) : (
         <div className="space-y-2">
           {filteredItems.map((item) => {
-            const config = MATERIAL_TYPE_CONFIG[item.type];
-            const Icon = config.icon;
             const key = `${item.type}:${item.id}`;
             const selected = selectedIds.has(key);
             const body = (
               <>
-                <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${config.bg} shadow-[inset_0_-2px_3px_rgba(0,0,0,0.08),inset_0_1px_1px_rgba(255,255,255,0.8)]`}>
-                  <Icon className={`h-5 w-5 ${config.color}`} />
-                </div>
+                <Art3D name={item.type} size={46} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium text-text-primary">{item.title}</p>
                   <p className="truncate text-xs text-text-secondary">
@@ -377,7 +376,7 @@ export default function MaterialsPage() {
                       onClick={() => download(item)}
                       disabled={downloadingKey === key}
                       title={t("materials.download")}
-                      className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-b from-primary-light to-primary text-white shadow-[0_2px_0_0_var(--color-primary-dark)] transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_3px_0_0_var(--color-primary-dark)] active:translate-y-px active:shadow-[0_1px_0_0_var(--color-primary-dark)] disabled:pointer-events-none disabled:opacity-60"
+                      className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg disabled:pointer-events-none disabled:opacity-60 btn-3d btn-3d-sm"
                     >
                       <SnowCorner className="pointer-events-none absolute -top-1.5 -left-0.5 h-4 w-7" />
                       {downloadingKey === key ? (
@@ -430,9 +429,9 @@ function TabChip({ active, onClick, children }: { active: boolean; onClick: () =
   return (
     <button
       onClick={onClick}
-      className={`shrink-0 rounded-full px-4 py-1.5 text-sm font-medium transition-all duration-150 ${
+      className={`flex shrink-0 items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-medium transition-all duration-150 ${
         active
-          ? "bg-gradient-to-b from-primary-light to-primary text-white shadow-[0_3px_0_0_var(--color-primary-dark)]"
+          ? "btn-3d"
           : "border border-border-light bg-white text-text-secondary hover:border-primary/25 hover:text-text-primary"
       }`}
     >

@@ -42,7 +42,6 @@ const ru = {
   "nav.profile": "Профиль",
   "nav.balance": "Баланс",
   "nav.somoni": "смн",
-  "nav.tariffs": "Тарифы",
 
   "notif.bellLabel": "Уведомления",
   "notif.empty": "Пока нет уведомлений",
@@ -60,17 +59,6 @@ const ru = {
   "notif.sentToUser": "Отправлено пользователю",
   "notif.selectUserError": "Выберите пользователя",
 
-  "tariffs.pageTitle": "Тарифы",
-  "tariffs.promoBadge": "🎄 Новогодняя акция",
-  "tariffs.promoDesc": "Успейте до конца года — после 31 декабря цены вернутся к обычным.",
-  "tariffs.countdownEnded": "Акция завершена",
-  "tariffs.days": "дн",
-  "tariffs.hours": "ч",
-  "tariffs.minutes": "мин",
-  "tariffs.seconds": "сек",
-  "tariffs.materialsUnit": "материалов",
-  "tariffs.bonusLabel": "бонус",
-  "tariffs.payViaBot": "Оплатить через Telegram-бот →",
 
 
   "login.title": "С возвращением",
@@ -714,7 +702,7 @@ const ru = {
   "landing.subjects.scrollRight": "Прокрутить вправо",
 
   "landing.samples.title": "Как выглядит результат",
-  "landing.samples.subtitle": "Настоящие страницы, созданные Rahnamo — не макеты.",
+  "landing.samples.subtitle": "Страницы сделаны в самом Rahnamo. Любой текст можно изменить.",
   "landing.samples.cta": "Создать такой же",
   "landing.samples.viewAll": "посмотреть все страницы",
   "landing.samples.exampleAlt": "Пример",
@@ -859,7 +847,6 @@ const tg: Messages = {
   "nav.profile": "Профил",
   "nav.balance": "Баланс",
   "nav.somoni": "смн",
-  "nav.tariffs": "Тарифҳо",
 
   "notif.bellLabel": "Огоҳномаҳо",
   "notif.empty": "Ҳоло огоҳнома нест",
@@ -877,17 +864,6 @@ const tg: Messages = {
   "notif.sentToUser": "Ба корбар фиристода шуд",
   "notif.selectUserError": "Корбарро интихоб кунед",
 
-  "tariffs.pageTitle": "Тарифҳо",
-  "tariffs.promoBadge": "🎄 Акцияи соли нав",
-  "tariffs.promoDesc": "То охири сол муваффақ шавед — баъд аз 31 декабр нархҳо ба ҳолати муқаррарӣ бармегарданд.",
-  "tariffs.countdownEnded": "Акция анҷом ёфт",
-  "tariffs.days": "рӯз",
-  "tariffs.hours": "соат",
-  "tariffs.minutes": "дақ",
-  "tariffs.seconds": "сон",
-  "tariffs.materialsUnit": "мавод",
-  "tariffs.bonusLabel": "бонус",
-  "tariffs.payViaBot": "Тариқи боти Telegram пардохт кунед →",
 
   "login.title": "Хуш омадед",
   "login.subtitle": "Ба ҳисоби Rahnamo ворид шавед",
@@ -1509,7 +1485,7 @@ const tg: Messages = {
   "landing.subjects.scrollRight": "Ба рост ҳаракат додан",
 
   "landing.samples.title": "Натиҷа чӣ гуна менамояд",
-  "landing.samples.subtitle": "Саҳифаҳои воқеӣ, ки Rahnamo сохтааст — на макет.",
+  "landing.samples.subtitle": "Саҳифаҳо дар худи Rahnamo сохта шудаанд. Ҳар матнро таҳрир кардан мумкин.",
   "landing.samples.cta": "Ҳамин хелашро созед",
   "landing.samples.viewAll": "ҳамаи саҳифаҳоро дидан",
   "landing.samples.exampleAlt": "Намуна",
@@ -1650,7 +1626,6 @@ const en: Messages = {
   "nav.profile": "Profile",
   "nav.balance": "Balance",
   "nav.somoni": "TJS",
-  "nav.tariffs": "Tariffs",
 
   "notif.bellLabel": "Notifications",
   "notif.empty": "No notifications yet",
@@ -1668,17 +1643,6 @@ const en: Messages = {
   "notif.sentToUser": "Sent to user",
   "notif.selectUserError": "Select a user",
 
-  "tariffs.pageTitle": "Tariffs",
-  "tariffs.promoBadge": "🎄 New Year Promotion",
-  "tariffs.promoDesc": "Grab it before the year ends — prices go back to normal after December 31.",
-  "tariffs.countdownEnded": "The promotion has ended",
-  "tariffs.days": "d",
-  "tariffs.hours": "h",
-  "tariffs.minutes": "m",
-  "tariffs.seconds": "s",
-  "tariffs.materialsUnit": "materials",
-  "tariffs.bonusLabel": "bonus",
-  "tariffs.payViaBot": "Pay via the Telegram bot →",
 
   "login.title": "Welcome back",
   "login.subtitle": "Sign in to your Rahnamo account",
@@ -2297,7 +2261,7 @@ const en: Messages = {
   "landing.subjects.scrollRight": "Scroll right",
 
   "landing.samples.title": "What the result looks like",
-  "landing.samples.subtitle": "Real pages made by Rahnamo — not mockups.",
+  "landing.samples.subtitle": "Pages built in Rahnamo itself. Every text can be edited.",
   "landing.samples.cta": "Create one like this",
   "landing.samples.viewAll": "view all pages",
   "landing.samples.exampleAlt": "Sample",

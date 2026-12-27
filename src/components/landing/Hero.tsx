@@ -1,23 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
 import { Sparkles, ArrowRight, Star, Snowflake, BookOpen } from "lucide-react";
 import { useT } from "@/lib/i18n";
-import { SUBJECTS, LANGUAGES } from "@/lib/material-types";
-import TeacherStage from "./TeacherStage";
-import { FACTS, FEATURES, featureTitleKey } from "./constants";
+import HeroScene from "./HeroScene";
+import { FEATURES, featureTitleKey } from "./constants";
 import FrostCorner from "@/components/winter/FrostCorner";
 import SnowEdge from "@/components/winter/SnowEdge";
 import SnowCorner from "@/components/winter/SnowCorner";
 import Ornaments from "@/components/winter/Ornaments";
-
-const STATS = [
-  { value: String(FEATURES.length), key: "landing.stat.types" },
-  { value: String(SUBJECTS.length), key: "landing.stat.subjects" },
-  { value: String(LANGUAGES.length), key: "landing.stat.languages" },
-  { value: "4", key: "landing.stat.formats" },
-] as const;
 
 /* Scattered decorative stars over the gradient — fixed positions/sizes/
  * rotations so they read as a deliberate composition, not randomness.
@@ -110,16 +101,14 @@ export default function Hero() {
           </div>
 
           {/* The right column's full illustration only shows at lg+ —
-              below that this smaller teacher is what a phone or narrow
+              below that this smaller copy is what a phone or narrow
               window visitor sees. */}
-          <div className="relative my-2 flex h-40 items-center justify-center sm:h-48 lg:hidden">
-            <Image src="/hero/team-sticker.png" alt="" width={699} height={526} priority className="h-full w-auto object-contain drop-shadow-[0_14px_20px_rgba(0,0,0,0.25)]" />
-          </div>
+          <HeroScene className="mt-6 w-full max-w-md lg:hidden" />
 
           <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:justify-center lg:justify-start">
             <Link
               href="/register"
-              className="group relative flex items-center justify-center gap-2 rounded-xl bg-white px-6 py-3 text-sm font-semibold text-primary shadow-[0_4px_0_0_rgba(0,0,0,0.15)] transition-all duration-150 hover:-translate-y-0.5 active:translate-y-0.5"
+              className="group relative flex items-center justify-center gap-2 rounded-xl btn-3d btn-3d-white px-7 py-3 text-sm font-bold"
             >
               <SnowCorner className="pointer-events-none absolute -top-2.5 -left-1 h-6 w-11" />
               {t("landing.hero.ctaPrimary")}
@@ -140,27 +129,6 @@ export default function Hero() {
               {t("landing.hero.ctaResources")}
             </Link>
           </div>
-
-          {/* Inline stats — a slim row of numbers, not boxed cards, so the
-              hero reads as one composition instead of hero + a stats
-              section stacked under it. */}
-          <div className="mt-9 flex items-center gap-5 divide-x divide-white/20 sm:gap-7">
-            {STATS.map((s, i) => (
-              <div key={s.key} className={i === 0 ? "" : "pl-5 sm:pl-7"}>
-                <p className="text-2xl font-extrabold text-white sm:text-3xl">{s.value}</p>
-                <p className="text-[11px] font-medium text-white/70 sm:text-xs">{t(s.key)}</p>
-              </div>
-            ))}
-          </div>
-
-          <div className="mt-7 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 lg:justify-start">
-            {FACTS.map(({ icon: Icon, key }) => (
-              <span key={key} className="flex items-center gap-1.5 text-sm text-white/80">
-                <Icon className="h-4 w-4 text-white" />
-                {t(key)}
-              </span>
-            ))}
-          </div>
         </div>
 
         <div className="relative hidden lg:block">
@@ -174,7 +142,7 @@ export default function Hero() {
             style={{ animation: "landing-blob-drift 17s ease-in-out infinite", animationDelay: "-6s" }}
             aria-hidden
           />
-          <TeacherStage />
+          <HeroScene className="-ml-4 -mr-1 mt-4 xl:-ml-6 xl:-mr-16" />
         </div>
       </div>
     </section>

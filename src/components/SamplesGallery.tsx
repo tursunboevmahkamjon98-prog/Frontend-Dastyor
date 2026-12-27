@@ -2,48 +2,49 @@
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import {
-  X, BookOpen, Lightbulb, ClipboardCheck, ClipboardList, Presentation,
-} from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+import Image from "next/image";
+import Link from "next/link";
+import { ArrowRight, X } from "lucide-react";
+import Art3D, { type Art } from "@/components/Art3D";
 import { useLocale } from "@/lib/i18n";
 import type { MessageKey } from "@/lib/messages";
 import { featureDescKey } from "./landing/constants";
 
 export type Sample = {
-  
-  id: string;
+  id: Extract<Art, "konspekt" | "lektsiya" | "test" | "amaliy" | "prezentatsiya">;
   labelKey: MessageKey;
-  icon: LucideIcon;
-  
   pages: number;
-  
   aspect: string;
-  
+  /** Stage colour, the type's own accent (dark enough for white text on the left). */
+  stage: string;
 };
 
-
-
-
-
-
-
-
-
 const SAMPLES: Sample[] = [
-  { id: "konspekt", labelKey: "type.konspekt", icon: BookOpen, pages: 3, aspect: "595/842" },
-  { id: "lektsiya", labelKey: "type.lektsiya", icon: Lightbulb, pages: 3, aspect: "595/842" },
-  { id: "test", labelKey: "type.test", icon: ClipboardCheck, pages: 3, aspect: "595/842" },
-  { id: "amaliy", labelKey: "type.amaliy", icon: ClipboardList, pages: 2, aspect: "595/842" },
-  { id: "prezentatsiya", labelKey: "type.prezentatsiya", icon: Presentation, pages: 9, aspect: "16/9" },
+  { id: "konspekt", labelKey: "type.konspekt", pages: 2, aspect: "595/842", stage: "from-blue-800 via-blue-600 to-sky-400" },
+  { id: "lektsiya", labelKey: "type.lektsiya", pages: 2, aspect: "595/842", stage: "from-amber-800 via-amber-600 to-yellow-400" },
+  { id: "test", labelKey: "type.test", pages: 3, aspect: "595/842", stage: "from-emerald-900 via-emerald-700 to-emerald-400" },
+  { id: "amaliy", labelKey: "type.amaliy", pages: 2, aspect: "595/842", stage: "from-teal-900 via-teal-700 to-teal-400" },
+  { id: "prezentatsiya", labelKey: "type.prezentatsiya", pages: 10, aspect: "16/9", stage: "from-pink-800 via-pink-600 to-rose-400" },
 ];
+
+/* Back to front: the first page is read, the others only show there is more.
+ * Sheets run off the bottom edge so the text stays large enough to read. */
+const PAGES = [
+  "right-[3%] top-16 w-[52%] max-w-[23rem] rotate-[9deg] rounded-lg group-hover:translate-x-2 lg:right-[9%]",
+  "right-[12%] top-10 w-[58%] max-w-[25rem] rotate-[4deg] rounded-lg group-hover:translate-x-1 lg:right-[17%]",
+  "left-[7%] top-6 w-[72%] max-w-[29rem] -rotate-2 rounded-lg group-hover:-translate-y-2",
+] as const;
+const SLIDES = [
+  "right-[4%] top-[8%] w-[62%] max-w-[27rem] rotate-[5deg] rounded-xl group-hover:-translate-y-1",
+  "bottom-[7%] right-[5%] w-[62%] max-w-[26rem] -rotate-3 rounded-xl group-hover:translate-y-1",
+  "left-[5%] top-[22%] w-[74%] max-w-[31rem] -rotate-1 rounded-xl group-hover:-translate-y-1",
+] as const;
 
 export default function SamplesGallery() {
   const { locale, t } = useLocale();
   const samples = SAMPLES;
   const [open, setOpen] = useState<Sample | null>(null);
   const [selected, setSelected] = useState<Sample>(SAMPLES[0]);
-  const SelectedIcon = selected.icon;
   
   
   
@@ -86,75 +87,80 @@ export default function SamplesGallery() {
 
   return (
     <>
-      {}
-      <div className="grid gap-5 lg:grid-cols-[17rem_minmax(0,1fr)] lg:gap-6">
-        <div className="flex gap-2 overflow-x-auto pb-2 lg:flex-col lg:gap-2.5 lg:overflow-visible lg:pb-0">
-          {samples.map((sample, index) => {
-            const Icon = sample.icon;
-            const active = selected.id === sample.id;
-            return (
-              <button
-                key={sample.id}
-                type="button"
-                onClick={() => setSelected(sample)}
-                aria-pressed={active}
-                className={`group flex min-w-[190px] flex-1 items-center gap-3 rounded-2xl border p-3.5 text-left transition duration-200 lg:min-w-0 ${active
-                  ? "border-primary/25 bg-white shadow-[0_3px_0_0_var(--color-primary-50),0_14px_28px_-14px_rgba(220,38,38,0.25)]"
-                  : "border-transparent bg-white/55 hover:border-border-light hover:bg-white"
-                }`}
-              >
-                <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl transition ${active ? "bg-primary text-white shadow-[0_3px_0_0_var(--color-primary-dark)]" : "bg-surface-muted text-text-tertiary group-hover:bg-primary-50 group-hover:text-primary"}`}>
-                  <Icon className="h-5 w-5" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-semibold text-text-primary">{t(sample.labelKey)}</span>
-                  <span className="mt-0.5 block text-xs text-text-tertiary">{sample.pages} {unit(sample.pages, sample.id)}</span>
-                </span>
-                <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-bold ${active ? "bg-primary-50 text-primary" : "text-text-tertiary"}`}>
-                  {String(index + 1).padStart(2, "0")}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+      <div className="-mx-4 flex snap-x gap-2.5 overflow-x-auto px-4 pb-3 pt-1 [scrollbar-width:none] sm:mx-0 sm:grid sm:grid-cols-5 sm:gap-3 sm:overflow-visible sm:px-0">
+        {samples.map((sample) => {
+          const active = selected.id === sample.id;
+          return (
+            <button
+              key={sample.id}
+              type="button"
+              onClick={() => setSelected(sample)}
+              aria-pressed={active}
+              className={`flex w-32 shrink-0 snap-start flex-col items-center gap-1 rounded-3xl border-2 px-2 pb-3 pt-2.5 text-center transition duration-200 sm:w-auto lg:flex-row lg:gap-2.5 lg:px-3 lg:py-2 lg:text-left ${active
+                ? "border-primary bg-white shadow-[0_4px_0_0_var(--color-primary),0_18px_30px_-14px_rgba(220,38,38,0.4)]"
+                : "border-border-light bg-white shadow-[0_3px_0_0_var(--color-border-light)] hover:-translate-y-0.5 hover:border-primary/30"
+              }`}
+            >
+              <Art3D name={sample.id} size={60} className={`transition duration-200 ${active ? "scale-110" : ""}`} />
+              <span className="min-w-0">
+                <span className="block text-sm font-bold leading-tight text-text-primary">{t(sample.labelKey)}</span>
+                <span className="mt-0.5 block text-xs text-text-secondary">{sample.pages} {unit(sample.pages, sample.id)}</span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
 
-        <div className="relative isolate overflow-hidden rounded-[1.75rem] border border-border-light bg-gradient-to-br from-white via-white to-primary-50/70 p-3 shadow-[0_3px_0_0_var(--color-border-light),0_24px_48px_-30px_rgba(127,29,29,0.35)] sm:p-5">
-          <div className="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full bg-primary/10 blur-3xl" aria-hidden />
-          <div className="pointer-events-none absolute -bottom-20 left-8 h-56 w-56 rounded-full bg-note-icon/10 blur-3xl" aria-hidden />
-          <div className="relative flex min-h-[25rem] items-center justify-center overflow-hidden rounded-[1.25rem] border border-white/80 bg-[radial-gradient(ellipse_at_50%_45%,rgba(255,255,255,0.95),rgba(255,245,244,0.7)_72%)] px-4 py-12 sm:min-h-[31rem] sm:px-8 sm:py-10">
-            <div className="pointer-events-none absolute inset-0 opacity-30 [background-image:radial-gradient(var(--color-primary)_0.6px,transparent_0.6px)] [background-size:20px_20px]" aria-hidden />
-            <div className="absolute left-4 top-4 z-10 inline-flex items-center gap-2 rounded-full border border-white bg-white/90 px-3 py-1.5 text-xs font-semibold text-text-secondary shadow-sm backdrop-blur sm:left-5 sm:top-5">
-              <SelectedIcon className="h-3.5 w-3.5 text-primary" />
-              {t(selected.labelKey)}
-            </div>
-            <span className="absolute right-4 top-4 z-10 rounded-full border border-white bg-white/90 px-3 py-1.5 text-xs font-semibold text-text-tertiary shadow-sm backdrop-blur sm:right-5 sm:top-5">
-              {selected.pages} {unit(selected.pages, selected.id)}
-            </span>
-            <img
-              key={selected.id}
-              src={`/samples/${selected.id}/1.png`}
-              alt={`${t("landing.samples.exampleAlt")}: ${t(selected.labelKey)}`}
-              loading="lazy"
-              className={`relative z-[1] h-auto max-h-[min(66vh,34rem)] object-contain drop-shadow-[0_24px_28px_rgba(41,19,21,0.2)] transition duration-300 ${selected.aspect === "16/9" ? "w-full max-w-5xl rounded-xl" : "w-auto max-w-[78%] rounded-sm sm:max-w-[58%]"}`}
-              style={{ aspectRatio: selected.aspect }}
-            />
-            <div className="absolute bottom-4 left-4 z-10 text-[10px] font-semibold tracking-[0.18em] text-primary/45 sm:bottom-5 sm:left-5">DASTYOR · {String(samples.indexOf(selected) + 1).padStart(2, "0")}</div>
-          </div>
-          <div className="flex flex-col gap-3 px-2 pb-1 pt-4 sm:flex-row sm:items-center sm:justify-between sm:px-1 sm:pt-5">
-            <div>
-              <h3 className="text-base font-bold text-text-primary sm:text-lg">{t(selected.labelKey)}</h3>
-              <p className="mt-1 max-w-2xl text-sm leading-relaxed text-text-secondary">{t(featureDescKey(selected.id))}</p>
-            </div>
+      <div className={`relative isolate mt-3 grid overflow-hidden rounded-[2rem] bg-gradient-to-br ${selected.stage} shadow-[0_30px_60px_-30px_rgba(41,19,21,0.55)] lg:h-[27rem] [@media(min-width:64rem)_and_(max-height:44rem)]:h-[23rem] lg:grid-cols-[21rem_minmax(0,1fr)]`}>
+        <div className="pointer-events-none absolute -right-24 -top-32 -z-10 h-[34rem] w-[34rem] rounded-full bg-white/20 blur-3xl" aria-hidden />
+
+        <div className="flex flex-col justify-center px-6 pt-8 text-white sm:px-10 lg:py-8 lg:pr-0">
+          <h3 className="text-3xl font-extrabold tracking-tight sm:text-4xl">{t(selected.labelKey)}</h3>
+          <p className="mt-3 max-w-md text-pretty text-base leading-relaxed text-white/90">{t(featureDescKey(selected.id))}</p>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <Link
+              href="/register"
+              className="group inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-bold text-text-primary shadow-[0_4px_0_0_rgba(0,0,0,0.18)] transition hover:-translate-y-0.5 active:translate-y-0.5"
+            >
+              {t("landing.samples.cta")}
+              <ArrowRight className="h-4 w-4 transition group-hover:translate-x-0.5" />
+            </Link>
             <button
               type="button"
               onClick={() => setOpen(selected)}
-              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-border-light bg-white px-4 py-2.5 text-sm font-semibold text-text-primary shadow-[0_2px_0_0_var(--color-border-light)] transition hover:-translate-y-0.5 hover:border-primary/20 hover:text-primary"
+              className="rounded-xl border border-white/50 px-5 py-3 text-sm font-semibold text-white transition first-letter:uppercase hover:bg-white/15"
             >
               {t("landing.samples.viewAll")}
-              <span aria-hidden="true">↗</span>
             </button>
           </div>
         </div>
+
+        <button
+          key={selected.id}
+          type="button"
+          onClick={() => setOpen(selected)}
+          aria-label={`${t(selected.labelKey)}: ${t("landing.samples.viewAll")}`}
+          className="group relative mt-6 block h-80 w-full cursor-zoom-in overflow-hidden sm:h-[26rem] lg:mt-0 lg:h-full"
+        >
+          {(selected.aspect === "16/9" ? SLIDES : PAGES).slice(3 - Math.min(3, selected.pages)).map((place, i, all) => {
+            const page = all.length - i;
+            return (
+              <span
+                key={page}
+                className={`absolute overflow-hidden bg-white shadow-[0_24px_50px_-12px_rgba(0,0,0,0.5)] ring-1 ring-black/5 transition duration-300 ${place}`}
+                style={{ aspectRatio: selected.aspect }}
+              >
+                <Image
+                  src={`/samples/${selected.id}/${page}.png`}
+                  alt={page === 1 ? `${t("landing.samples.exampleAlt")}: ${t(selected.labelKey)}` : ""}
+                  fill
+                  sizes="(min-width: 640px) 520px, 80vw"
+                  className="object-cover"
+                />
+              </span>
+            );
+          })}
+        </button>
       </div>
 
       {open && mounted && createPortal(

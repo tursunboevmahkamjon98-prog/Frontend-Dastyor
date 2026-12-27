@@ -13,7 +13,7 @@ export default function NotFound() {
       <p className="mt-3 text-sm text-text-secondary">{t("notFound.text")}</p>
       <Link
         href="/"
-        className="mt-6 rounded-[1rem] bg-primary px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-primary-dark"
+        className="mt-6 rounded-[1rem] px-5 py-2.5 text-sm font-semibold btn-3d"
       >
         {t("errorPage.home")}
       </Link>

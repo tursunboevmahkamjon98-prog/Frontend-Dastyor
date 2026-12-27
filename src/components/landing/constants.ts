@@ -1,6 +1,6 @@
 import {
   BookOpen, Presentation, ClipboardCheck, Lightbulb, ClipboardList, Gamepad2,
-  Sparkles, Zap, ShieldCheck, Clock, FileDown, Languages, Wand2, Wallet, Pencil,
+  FileDown, Languages, Wallet, Pencil,
 } from "lucide-react";
 import type { MessageKey } from "@/lib/messages";
 
@@ -16,16 +16,10 @@ export const FEATURES = [
 export const featureTitleKey = (id: string) => `landing.feature.${id}.title` as MessageKey;
 export const featureDescKey = (id: string) => `landing.feature.${id}.desc` as MessageKey;
 
-export const FACTS = [
-  { icon: Zap, key: "landing.fact.fast" },
-  { icon: ShieldCheck, key: "landing.fact.clean" },
-  { icon: Clock, key: "landing.fact.plan" },
-] as const;
-
 export const STEPS = [
-  { n: "01", icon: Wand2, mascot: "/mascot/greeting.webp", title: "landing.step1.title", desc: "landing.step1.desc" },
-  { n: "02", icon: Sparkles, mascot: "/mascot/working.webp", title: "landing.step2.title", desc: "landing.step2.desc" },
-  { n: "03", icon: FileDown, mascot: "/mascot/success.webp", title: "landing.step3.title", desc: "landing.step3.desc" },
+  { n: "01", art: "step1", title: "landing.step1.title", desc: "landing.step1.desc" },
+  { n: "02", art: "step2", title: "landing.step2.title", desc: "landing.step2.desc" },
+  { n: "03", art: "step3", title: "landing.step3.title", desc: "landing.step3.desc" },
 ] as const;
 
 export const ALL_AT_ONCE_POINTS = [

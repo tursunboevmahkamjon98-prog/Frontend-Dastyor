@@ -26,7 +26,7 @@ export function SubmitButton({
     <button
       type="submit"
       disabled={disabled}
-      className="min-h-[3.25rem] w-full rounded-[1rem] bg-primary px-5 py-3 text-body font-semibold text-white shadow-[0_8px_18px_rgba(225,29,46,0.22),inset_0_1px_0_rgba(255,255,255,0.22)] transition-[background-color,box-shadow] duration-150 hover:bg-primary-dark hover:shadow-[0_10px_22px_rgba(184,18,31,0.24)] disabled:pointer-events-none disabled:opacity-50"
+      className="min-h-[3.25rem] w-full rounded-[1rem] px-5 py-3 text-body font-semibold disabled:pointer-events-none disabled:opacity-50 btn-3d"
     >
       {children}
     </button>

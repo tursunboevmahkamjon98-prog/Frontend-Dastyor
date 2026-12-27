@@ -760,7 +760,7 @@ export default function PresentationEditorPage() {
           <button
             onClick={() => regenerateAt(selected, true)}
             disabled={regenerating || !s}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-2.5 text-sm font-semibold text-white shadow-sm shadow-primary/25 transition hover:bg-primary-dark disabled:opacity-60"
+            className="flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold shadow-sm shadow-primary/25 disabled:opacity-60 btn-3d"
           >
             {regenerating ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
             {t("material.regenSlide")}

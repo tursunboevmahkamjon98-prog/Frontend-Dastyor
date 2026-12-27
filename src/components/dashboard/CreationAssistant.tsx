@@ -372,7 +372,7 @@ export default function CreationAssistant({
                       type="button"
                       onClick={() => onFinish("library")}
                       disabled={!selectedLibraryBook || librarySelecting}
-                      className="flex-1 rounded-xl bg-gradient-to-b from-primary-light to-primary px-4 py-3 text-sm font-semibold text-white shadow-[0_3px_0_0_var(--color-primary-dark)] transition hover:-translate-y-0.5 disabled:pointer-events-none disabled:opacity-50"
+                      className="flex-1 rounded-xl px-4 py-3 text-sm font-semibold disabled:pointer-events-none disabled:opacity-50 btn-3d"
                     >
                       {copy.createFromSource}
                     </button>
@@ -427,7 +427,7 @@ export default function CreationAssistant({
                       type="button"
                       onClick={() => onFinish("uploaded")}
                       disabled={!sourceFileName || sourceUploading}
-                      className="flex-1 rounded-xl bg-gradient-to-b from-primary-light to-primary px-4 py-3 text-sm font-semibold text-white shadow-[0_3px_0_0_var(--color-primary-dark)] transition hover:-translate-y-0.5 disabled:pointer-events-none disabled:opacity-50"
+                      className="flex-1 rounded-xl px-4 py-3 text-sm font-semibold disabled:pointer-events-none disabled:opacity-50 btn-3d"
                     >
                       {copy.createFromSource}
                     </button>
@@ -460,7 +460,7 @@ export default function CreationAssistant({
                       type="button"
                       onClick={onUsePastedSource}
                       disabled={!pastedText.trim()}
-                      className="flex-1 rounded-xl bg-gradient-to-b from-primary-light to-primary px-4 py-3 text-sm font-semibold text-white shadow-[0_3px_0_0_var(--color-primary-dark)] transition hover:-translate-y-0.5 disabled:pointer-events-none disabled:opacity-50"
+                      className="flex-1 rounded-xl px-4 py-3 text-sm font-semibold disabled:pointer-events-none disabled:opacity-50 btn-3d"
                     >
                       {copy.usePasted}
                     </button>

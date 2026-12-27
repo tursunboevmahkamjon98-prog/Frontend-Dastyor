@@ -1,3 +1,5 @@
+import NyArt from "@/components/winter/NyArt";
+
 /* New Year snowfall, mounted once in the root layout. Kept calm on purpose:
  * small and medium flakes falling slowly, no sparkles or ice
  * particles, so the season shows without the site looking like a toy.
@@ -43,21 +45,18 @@ export default function WinterDecorations() {
       className="winter-motion pointer-events-none fixed inset-0 z-[70] overflow-hidden"
     >
       {FLAKES.map((f, i) => (
-        <span
+        <NyArt
           key={i}
-          className="absolute top-0 select-none"
+          name="qor"
+          className="absolute top-0 max-w-none"
           style={{
             left: f.left,
             opacity: f.opacity,
-            fontSize: f.size,
-            color: "#d6e8f7",
-            textShadow: "0 0 1px rgba(40, 70, 100, 0.45), 0 1px 2px rgba(15, 23, 42, 0.2)",
+            width: Math.round(f.size * 1.5),
             animation: `snowfall-drift ${f.duration}s linear ${f.delay}s infinite`,
             ["--snow-drift" as string]: `${f.drift}px`,
           }}
-        >
-          ❄
-        </span>
+        />
       ))}
     </div>
   );

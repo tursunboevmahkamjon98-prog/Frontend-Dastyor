@@ -91,11 +91,11 @@ export default function RegisterPage() {
   const inputClass =
     "w-full rounded-xl border border-border bg-white px-4 py-2.5 text-sm text-text-primary shadow-[inset_0_2px_3px_rgba(0,0,0,0.04)] outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/10";
   const buttonClass =
-    "relative w-full rounded-xl bg-gradient-to-b from-primary-light to-primary py-2.5 text-sm font-semibold text-white shadow-[0_4px_0_0_var(--color-primary-dark),0_10px_20px_-6px_rgba(220,38,38,0.4)] transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_5px_0_0_var(--color-primary-dark),0_12px_24px_-6px_rgba(220,38,38,0.45)] active:translate-y-0.5 active:shadow-[0_1px_0_0_var(--color-primary-dark)] disabled:pointer-events-none disabled:opacity-60 disabled:hover:translate-y-0";
+    "relative w-full rounded-xl py-2.5 text-sm font-semibold disabled:pointer-events-none disabled:opacity-60 btn-3d";
 
   return (
     <AuthLayout>
-      <div className="mb-8 lg:text-left">
+      <div className="mb-4 lg:text-left">
         {}
         <img src="/brand/rahnamo-mark-tight.png" alt="" className="mb-4 h-16 w-auto lg:hidden" />
         <h1 className="text-2xl font-bold text-text-primary sm:text-3xl">
@@ -106,14 +106,14 @@ export default function RegisterPage() {
         </p>
       </div>
 
-      <div className="rounded-[1.75rem] border border-border-light bg-white p-6 shadow-[0_4px_0_0_var(--color-border-light),0_20px_40px_-12px_rgba(220,38,38,0.12)] sm:p-7">
+      <div className="rounded-[1.75rem] border border-border-light bg-white p-5 shadow-[0_4px_0_0_var(--color-border-light),0_20px_40px_-12px_rgba(220,38,38,0.12)] sm:p-6">
         {error && <div className="mb-4 rounded-xl bg-primary-50 px-4 py-3 text-sm text-primary-dark">{error}</div>}
 
         {step === "form" ? (
           <>
             <GoogleSignInButton onCredential={onGoogleCredential} onError={setError} />
 
-            <form onSubmit={onSubmitForm} className="space-y-4">
+            <form onSubmit={onSubmitForm} className="space-y-3">
               <div>
                 <label className="mb-1.5 block text-sm font-medium text-text-secondary">{t("register.fullName")}</label>
                 <input
@@ -155,7 +155,7 @@ export default function RegisterPage() {
             </form>
           </>
         ) : (
-          <form onSubmit={onSubmitCode} className="space-y-4">
+          <form onSubmit={onSubmitCode} className="space-y-3">
             <div>
               <label className="mb-1.5 block text-sm font-medium text-text-secondary">{t("login.code")}</label>
               <input
@@ -196,7 +196,7 @@ export default function RegisterPage() {
       </div>
 
       {}
-      <p className="mt-5 text-center text-xs leading-relaxed text-text-tertiary">
+      <p className="mt-4 text-center text-xs leading-snug text-text-tertiary">
         {t("register.agree")}{" "}
         <Link href="/terms" className="underline hover:text-primary">
           {t("register.terms")}
@@ -207,7 +207,7 @@ export default function RegisterPage() {
         </Link>
       </p>
 
-      <p className="mt-4 text-center text-sm text-text-secondary">
+      <p className="mt-2 text-center text-sm text-text-secondary">
         {t("register.haveAccount")}{" "}
         <Link href="/login" className="font-semibold text-primary hover:underline">
           {t("register.login")}

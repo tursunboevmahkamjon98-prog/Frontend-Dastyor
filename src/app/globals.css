@@ -1,4 +1,6 @@
-@import "tailwindcss";
+/* Only src: scanning the whole project picks up bytes inside pictures and
+ * archives as class names, and one of them broke the production build. */
+@import "tailwindcss" source("../");
 
 /* ---------------------------------------------------------------------------
  * Color palette — the web project's own "modern red" identity, distinct from
@@ -2607,5 +2609,48 @@ body {
   .document-workspace .prose-doc,
   .document-workspace .workspace-paper input {
     color: #111827;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * 3D buttons — one glossy, pressable look for every button. A light top
+ * edge, a soft shade at the bottom and a solid lip underneath; pressing
+ * pushes the button down onto its lip. Colours come from the variables, so
+ * a variant only swaps those. Only links and buttons move: the same look on
+ * a badge stays still.
+ * ------------------------------------------------------------------------- */
+.btn-3d {
+  --b1: #ff5c55; --b2: #dc2626; --b3: #c41d1d; --lip: #8f1414; --glow: rgba(220, 38, 38, 0.5);
+  --ink: #fff; --h: 4px;
+  color: var(--ink);
+  background-image: linear-gradient(180deg, var(--b1), var(--b2) 58%, var(--b3));
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.45), inset 0 -5px 8px -5px rgba(0, 0, 0, 0.28),
+    0 var(--h) 0 0 var(--lip), 0 calc(var(--h) + 9px) 18px -8px var(--glow);
+  transition: transform 0.14s ease, box-shadow 0.14s ease, filter 0.14s ease;
+}
+.btn-3d-sm { --h: 2.5px; }
+.btn-3d-white { --b1: #fff; --b2: #fff; --b3: #ffeceb; --lip: #e3b9b6; --glow: rgba(70, 8, 8, 0.35); --ink: var(--color-primary); }
+.btn-3d-gold { --b1: #ffe27a; --b2: #fbbf24; --b3: #f2a90f; --lip: #a85a08; --glow: rgba(120, 53, 15, 0.45); --ink: #5b0f14; }
+.btn-3d-blue { --b1: #4fc0f2; --b2: #229ed9; --b3: #1b8dc4; --lip: #14648d; --glow: rgba(34, 158, 217, 0.5); }
+:is(a, button).btn-3d:hover { transform: translateY(-2px); filter: brightness(1.05); }
+:is(a, button).btn-3d:active {
+  transform: translateY(calc(var(--h) - 1px));
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.3), inset 0 3px 6px rgba(0, 0, 0, 0.2), 0 1px 0 0 var(--lip);
+}
+:is(a, button).btn-3d:focus-visible { outline: 3px solid rgba(251, 191, 36, 0.85); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .btn-3d { transition: none; } }
+
+/* The notification bell is fixed in the top right corner, so the rows that
+ * reach that corner leave room for it instead of hiding buttons under it. */
+.document-workspace__topbar,
+.test-workspace__topbar,
+.presentation-editor-topbar {
+  padding-right: 4.5rem;
+}
+@media (min-width: 1024px) {
+  .document-workspace__topbar,
+  .test-workspace__topbar,
+  .presentation-editor-topbar {
+    padding-right: 5.25rem;
   }
 }

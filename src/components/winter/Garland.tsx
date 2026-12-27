@@ -1,6 +1,8 @@
+import Bulb from "./Bulb";
+
 /* A string of small glowing lights hanging under the header: the New Year
  * accent of the site. A thin wire sags in even swags across the full width,
- * and each swag carries two bulbs in the brand's warm palette that glow on
+ * and each swag carries two bulbs in red, gold, green and blue that glow on
  * and off out of step. The wire is SVG stretched to the width (its stroke
  * kept at 1px), while the bulbs are positioned elements, so they stay round
  * at any width. Pure decoration: aria-hidden, pointer-events-none,
@@ -10,7 +12,6 @@
 const SWAGS = 14;
 const SAG = 16; // px, depth of each swag
 const BULB_T = [0.3, 0.7] as const; // where along a swag the bulbs hang
-const COLORS = ["#ef4444", "#f5b301", "#fff4d6", "#22c55e", "#f97316", "#fff4d6"] as const;
 
 function sagAt(t: number) {
   return 2 + SAG * 4 * t * (1 - t);
@@ -45,23 +46,13 @@ export default function Garland({ className = "" }: { className?: string }) {
         />
       </svg>
       {bulbs.map((b) => {
-        const color = COLORS[b.k % COLORS.length];
         return (
           <span
             key={b.k}
             className={`absolute ${b.second ? "hidden sm:block" : "block"}`}
-            style={{ left: `${b.left}%`, top: b.top, transform: "translateX(-50%)" }}
+            style={{ left: `${b.left}%`, top: b.top - 1, transform: "translateX(-50%)" }}
           >
-            {/* the little cap that clips the bulb to the wire */}
-            <span className="mx-auto block h-[4px] w-[5px] rounded-[1px] bg-[#6b5a55]" />
-            <span
-              className="block h-[12px] w-[9px] rounded-full"
-              style={{
-                background: color,
-                ["--bulb-glow" as string]: color,
-                animation: `garland-glow ${2.4 + (b.k % 5) * 0.35}s ease-in-out ${-(b.k * 0.37) % 3}s infinite`,
-              }}
-            />
+            <Bulb i={(b.k >> 1) + (b.second ? 2 : 0)} height={24} />
           </span>
         );
       })}

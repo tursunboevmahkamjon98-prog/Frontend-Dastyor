@@ -11,9 +11,9 @@ import Garland from "@/components/winter/Garland";
 import SnowCorner from "@/components/winter/SnowCorner";
 
 const ACTIVE_LINK =
-  "whitespace-nowrap rounded-full bg-primary px-3.5 py-2.5 text-sm font-semibold text-white shadow-[0_3px_0_0_var(--color-primary-dark),0_8px_18px_-10px_rgba(220,38,38,0.75)] transition hover:-translate-y-0.5";
+  "whitespace-nowrap rounded-full px-3.5 py-2.5 text-sm lg:max-[77rem]:px-2.5 lg:max-[77rem]:py-2 lg:max-[77rem]:text-[0.8125rem] font-semibold btn-3d";
 const IDLE_LINK =
-  "whitespace-nowrap rounded-full px-2.5 py-2.5 text-sm font-medium text-text-secondary transition hover:bg-primary-50 hover:text-primary-dark";
+  "whitespace-nowrap rounded-full px-2.5 py-2.5 text-sm lg:max-[77rem]:px-1 lg:max-[77rem]:py-2 lg:max-[77rem]:text-[0.8125rem] font-medium text-text-secondary transition hover:bg-primary-50 hover:text-primary-dark";
 
 export default function Header() {
   const t = useT();
@@ -24,12 +24,12 @@ export default function Header() {
   return (
     <header className="sticky top-0 z-30 border-b border-border-light/60 bg-background/75 backdrop-blur-xl">
       <Garland className="absolute inset-x-0 top-full z-10 h-8" />
-      <div className="mx-auto grid w-full max-w-[1600px] grid-cols-[1fr_auto] items-center gap-3 px-4 py-3 sm:px-6 md:grid-cols-[auto_1fr] md:gap-x-6 xl:grid-cols-[1fr_auto_1fr] xl:gap-4">
-        <Link href="/" className="flex min-w-0 items-center gap-2.5 justify-self-start" aria-label="Rahnamo">
-          <img src="/brand/rahnamo-mark-tight.png" alt="" className="h-14 w-auto shrink-0" />
-          <span className="truncate text-lg font-bold text-text-primary">Rahnamo</span>
+      <div className="mx-auto grid w-full max-w-[1600px] grid-cols-[1fr_auto] items-center gap-3 px-4 py-3 sm:px-6 lg:grid-cols-[1fr_auto_1fr] lg:gap-2 min-[77rem]:gap-3">
+        <Link href="/" className="flex min-w-0 items-center gap-1.5 justify-self-start sm:gap-2.5" aria-label="Rahnamo">
+          <img src="/brand/rahnamo-mark-tight.png" alt="" className="h-14 w-auto max-w-none shrink-0 lg:max-[72rem]:h-10" />
+          <span className="truncate text-base font-bold text-text-primary sm:text-lg lg:max-[72rem]:hidden">Rahnamo</span>
         </Link>
-        <nav className="col-span-2 row-start-2 hidden w-full items-center justify-center gap-0.5 rounded-full border border-white/90 bg-white/55 p-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_8px_24px_-16px_rgba(41,19,21,0.28)] backdrop-blur-xl md:flex xl:col-span-1 xl:row-start-auto xl:w-auto" aria-label={t("landing.nav.home")}>
+        <nav className="hidden items-center justify-center gap-0.5 rounded-full border border-white/90 bg-white/55 p-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_8px_24px_-16px_rgba(41,19,21,0.28)] backdrop-blur-xl lg:flex lg:max-[77rem]:p-1" aria-label={t("landing.nav.home")}>
           <Link
             href="/"
             aria-current={onHome ? "page" : undefined}
@@ -50,24 +50,24 @@ export default function Header() {
             );
           })}
         </nav>
-        <div className="flex shrink-0 items-center justify-self-end gap-1.5 sm:gap-3">
-          <LocaleSwitcher />
+        <div className="flex shrink-0 items-center justify-self-end gap-1.5 sm:gap-3 lg:max-[77rem]:gap-1">
+          <LocaleSwitcher compact />
           {!loading && (
             user ? (
-              <Link href="/dashboard" className="group relative flex items-center gap-2 whitespace-nowrap rounded-full bg-gradient-to-b from-primary-light to-primary px-4 py-2.5 text-sm font-semibold text-white shadow-[0_3px_0_0_var(--color-primary-dark)] transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_4px_0_0_var(--color-primary-dark)] active:translate-y-px active:shadow-[0_1px_0_0_var(--color-primary-dark)] sm:px-5">
+              <Link href="/dashboard" className="group relative flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-2.5 text-sm font-semibold sm:px-5 btn-3d">
                 <SnowCorner className="pointer-events-none absolute -top-2.5 -left-1 h-6 w-11" />
                 {t("landing.nav.dashboard")}
                 <ArrowUpRight className="h-4 w-4 transition group-hover:translate-x-0.5" />
               </Link>
             ) : (
               <>
-                <Link href="/login" className="group hidden items-center gap-2 rounded-full border border-white/90 bg-white/65 py-1.5 pl-4 pr-1.5 text-sm font-semibold text-text-primary shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] transition hover:border-primary/20 hover:bg-white sm:inline-flex">
+                <Link href="/login" className="group hidden items-center gap-2 whitespace-nowrap rounded-full border border-white/90 bg-white/65 py-1.5 pl-4 pr-1.5 text-sm font-semibold text-text-primary lg:max-[90rem]:px-4 lg:max-[90rem]:py-2.5 lg:max-[77rem]:px-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] transition hover:border-primary/20 hover:bg-white sm:inline-flex">
                   {t("login.submit")}
-                  <span className="grid h-8 w-8 place-items-center rounded-full bg-primary text-white shadow-[0_2px_0_0_var(--color-primary-dark)] transition group-hover:rotate-45">
+                  <span className="grid h-8 w-8 place-items-center lg:max-[90rem]:hidden rounded-full group-hover:rotate-45 btn-3d btn-3d-sm">
                     <ArrowUpRight className="h-4 w-4" />
                   </span>
                 </Link>
-                <Link href="/register" className="relative whitespace-nowrap rounded-full bg-gradient-to-b from-primary-light to-primary px-4 py-2.5 text-sm font-semibold text-white shadow-[0_3px_0_0_var(--color-primary-dark)] transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_4px_0_0_var(--color-primary-dark)] active:translate-y-px active:shadow-[0_1px_0_0_var(--color-primary-dark)] sm:px-5">
+                <Link href="/register" className="relative whitespace-nowrap rounded-full px-4 py-2.5 text-sm font-semibold sm:px-5 btn-3d">
                   <SnowCorner className="pointer-events-none absolute -top-2.5 -left-1 h-6 w-11" />
                   {t("landing.start")}
                 </Link>

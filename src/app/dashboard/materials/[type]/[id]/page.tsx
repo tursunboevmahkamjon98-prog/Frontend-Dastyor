@@ -341,7 +341,7 @@ export default function MaterialViewerPage() {
               <button
                 type="submit"
                 disabled={chatSubmitting || !chatInstruction.trim()}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-b from-primary-light to-primary text-white shadow-[0_2px_0_0_var(--color-primary-dark)] disabled:pointer-events-none disabled:opacity-40"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg disabled:pointer-events-none disabled:opacity-40 btn-3d btn-3d-sm"
                 aria-label="Send"
               >
                 {chatSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
@@ -427,7 +427,7 @@ export default function MaterialViewerPage() {
         <div className="mb-3 flex flex-wrap gap-2">
           <button
             onClick={() => setPresenting(true)}
-            className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-primary-light to-primary py-2.5 text-sm font-semibold text-white shadow-[0_3px_0_0_var(--color-primary-dark),0_10px_20px_-6px_rgba(220,38,38,0.4)] transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_4px_0_0_var(--color-primary-dark),0_12px_22px_-6px_rgba(220,38,38,0.45)] active:translate-y-0.5 active:shadow-[0_1px_0_0_var(--color-primary-dark)]"
+            className="flex flex-1 items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold btn-3d"
           >
             <Play className="h-4 w-4" />
             {t("material.openFull")}
@@ -511,7 +511,7 @@ export default function MaterialViewerPage() {
           <button
             type="submit"
             disabled={chatSubmitting || !chatInstruction.trim()}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-b from-primary-light to-primary text-white shadow-[0_2px_0_0_var(--color-primary-dark)] transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_3px_0_0_var(--color-primary-dark)] active:translate-y-px active:shadow-[0_1px_0_0_var(--color-primary-dark)] disabled:pointer-events-none disabled:opacity-40"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg disabled:pointer-events-none disabled:opacity-40 btn-3d btn-3d-sm"
           >
             {chatSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
           </button>
@@ -728,7 +728,7 @@ function PracticalWorkspace({
             <button
               type="submit"
               disabled={chatSubmitting || !chatInstruction.trim()}
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-b from-primary-light to-primary text-white shadow-[0_2px_0_0_var(--color-primary-dark)] disabled:pointer-events-none disabled:opacity-40"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg disabled:pointer-events-none disabled:opacity-40 btn-3d btn-3d-sm"
               aria-label="Send"
             >
               {chatSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-3.5 w-3.5" />}

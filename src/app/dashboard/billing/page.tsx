@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Clock3, Send, Wallet } from "lucide-react";
+import { ArrowLeft, Clock3, Send } from "lucide-react";
+import Art3D from "@/components/Art3D";
 import { billingApi, type BillingTopupRequest } from "@/lib/api";
 import { useT, useLocale } from "@/lib/i18n";
 import type { MessageKey } from "@/lib/messages";
@@ -82,13 +83,14 @@ export default function BillingPage() {
       <section className="space-y-5">
         <div className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-primary-light via-primary to-primary-dark p-6 text-white shadow-[0_4px_0_0_var(--color-primary-dark),0_20px_40px_-12px_rgba(220,38,38,0.4)]">
           <div className="pointer-events-none absolute -right-8 -top-10 h-40 w-40 rounded-full bg-white/10 blur-2xl"/><div className="pointer-events-none absolute bottom-0 right-20 h-20 w-20 rounded-full bg-black/10 blur-2xl"/>
-          <div className="relative flex items-center gap-3"><div className="grid h-12 w-12 place-items-center rounded-2xl bg-white/15 shadow-[inset_0_1px_1px_rgba(255,255,255,0.3)]"><Wallet size={22}/></div><div><p className="text-sm text-white/70">{t("billing.current")}</p><p className="text-3xl font-bold tracking-tight">{balance === null ? "—" : `${balance.toFixed(2)} ${t("nav.somoni")}`}</p></div></div>
-          <p className="relative mt-5 max-w-sm text-sm leading-6 text-white/75">{t("billing.heroDesc")}</p>
+          <div className="relative flex items-center gap-3"><div><p className="text-sm text-white/70">{t("billing.current")}</p><p className="text-3xl font-bold tracking-tight">{balance === null ? "—" : `${balance.toFixed(2)} ${t("nav.somoni")}`}</p></div></div>
+          <p className="relative mt-5 max-w-[17rem] text-sm pr-24 leading-6 text-white/80 sm:pr-0">{t("billing.heroDesc")}</p>
+          <Art3D name="hamyon" size={132} priority className="absolute bottom-3 right-4 h-24 w-24 drop-shadow-[0_12px_14px_rgba(70,8,8,0.4)] sm:h-[132px] sm:w-[132px]" />
         </div>
 
         <div className="rounded-[28px] border border-[#229ED9]/30 bg-[#229ED9]/5 p-5 shadow-[0_3px_0_0_rgba(34,158,217,0.15)] sm:p-7">
-          <div className="flex items-center gap-3"><div className="grid h-11 w-11 place-items-center rounded-2xl bg-[#229ED9] text-white"><Send size={20}/></div><div><h2 className="font-semibold text-text-primary">{bot.title}</h2><p className="text-xs text-text-tertiary">{bot.desc}</p></div></div>
-          <a href={BOT_URL} target="_blank" rel="noopener noreferrer" className="mt-5 flex w-full items-center justify-center gap-3 rounded-2xl bg-[#229ED9] px-5 py-4 text-base font-bold text-white shadow-[0_4px_0_0_#1b7fae,0_12px_24px_-6px_rgba(34,158,217,0.45)] transition-all duration-150 hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-[0_1px_0_0_#1b7fae]"><Send size={22}/><span className="flex flex-col items-start leading-tight"><span>{bot.button}</span><span className="text-sm font-medium text-white/85">@Rahnamorahnamobot</span></span></a>
+          <div className="flex items-center gap-3"><Art3D name="samolyot" size={56} /><div><h2 className="font-semibold text-text-primary">{bot.title}</h2><p className="text-xs text-text-tertiary">{bot.desc}</p></div></div>
+          <a href={BOT_URL} target="_blank" rel="noopener noreferrer" className="mt-5 flex w-full items-center justify-center gap-3 rounded-2xl btn-3d btn-3d-blue px-5 py-3.5 text-base font-bold"><Send size={22}/><span className="flex flex-col items-start leading-tight"><span>{bot.button}</span><span className="text-sm font-medium text-white/85">@Rahnamorahnamobot</span></span></a>
           <p className="mt-3 text-center text-xs text-text-secondary">⏱ {bot.eta}</p>
         </div>
 

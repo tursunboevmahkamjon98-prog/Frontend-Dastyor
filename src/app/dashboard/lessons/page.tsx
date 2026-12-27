@@ -7,9 +7,11 @@ import { Check, Loader2, Plus } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { ApiError } from "@/lib/api";
 import { LESSON_TYPES, lessonsApi, type LessonDetail, type LessonSummary, type LessonType } from "@/lib/lessons-api";
-import { LANGUAGES, LEVELS, MATERIAL_TYPE_CONFIG, MATERIAL_TYPE_LABEL_KEY } from "@/lib/material-types";
+import { LANGUAGES, LEVELS, MATERIAL_TYPE_LABEL_KEY } from "@/lib/material-types";
 import { LANGUAGE_LABEL_KEYS, LEVEL_LABEL_KEYS } from "@/lib/material-types";
 import { useLocale, useT } from "@/lib/i18n";
+import Art3D from "@/components/Art3D";
+import PageHero from "@/components/PageHero";
 import SnowCorner from "@/components/winter/SnowCorner";
 
 /* A lesson is a (subject, grade, topic) triple, not a stored row, so the
@@ -109,7 +111,6 @@ function LessonCard({
 
       <div className="flex flex-wrap gap-2">
         {LESSON_TYPES.map((type) => {
-          const { icon: Icon, bg, color } = MATERIAL_TYPE_CONFIG[type];
           const label = t(MATERIAL_TYPE_LABEL_KEY[type]);
           const ref_ = detail?.materials[type];
 
@@ -119,9 +120,7 @@ function LessonCard({
                 key={type}
                 className="flex items-center gap-2 rounded-control border border-border-light px-3 py-2 text-meta text-text-tertiary"
               >
-                <span className={`flex h-6 w-6 items-center justify-center rounded ${bg}`}>
-                  <Icon className={`h-3.5 w-3.5 ${color}`} strokeWidth={1.9} />
-                </span>
+                <Art3D name={type} size={28} className="-my-1" />
                 {label}
               </span>
             );
@@ -134,9 +133,7 @@ function LessonCard({
                 href={type === "prezentatsiya" ? `/dashboard/presentations/${ref_.id}/edit` : `/dashboard/materials/${type}/${ref_.id}`}
                 className="flex items-center gap-2 rounded-control border border-border-light bg-surface px-3 py-2 text-meta font-medium text-text-primary transition-colors duration-150 hover:bg-surface-muted"
               >
-                <span className={`flex h-6 w-6 items-center justify-center rounded ${bg}`}>
-                  <Icon className={`h-3.5 w-3.5 ${color}`} strokeWidth={1.9} />
-                </span>
+                <Art3D name={type} size={28} className="-my-1" />
                 {label}
                 <Check className="h-3.5 w-3.5 text-success" strokeWidth={2.5} />
               </Link>
@@ -184,11 +181,8 @@ export default function LessonsPage() {
   }, []);
 
   return (
-    <div className="mx-auto max-w-3xl px-4 pt-8 sm:px-6 lg:max-w-4xl lg:px-10 lg:pt-12">
-      <header className="mb-6">
-        <h1 className="text-title font-semibold text-text-primary">{t("lessons.title")}</h1>
-        <p className="mt-1 text-body text-text-secondary">{t("lessons.subtitle")}</p>
-      </header>
+    <div className="mx-auto max-w-3xl px-4 pt-8 sm:px-6 lg:max-w-5xl lg:px-8">
+      <PageHero art="kutubxona" title={t("lessons.title")} subtitle={t("lessons.subtitle")} className="max-lg:mt-7 lg:mr-14" />
 
       {/* One setting pair for the whole page: everything generated from here
         * belongs to a lesson that already exists, so the only choices left
@@ -221,10 +215,11 @@ export default function LessonsPage() {
       {lessons?.length === 0 && (
         <div className="relative flex flex-col items-center rounded-card border border-border-light bg-surface p-8 text-center">
           <SnowCorner className="pointer-events-none absolute -top-2.5 -left-1 h-6 w-11" />
+          <Art3D name="lektsiya" size={104} />
           <p className="mb-4 mt-3 text-body text-text-secondary">{t("lessons.empty")}</p>
           <Link
             href="/dashboard/create"
-            className="relative inline-flex rounded-control bg-primary px-5 py-2.5 text-body font-semibold text-white transition-colors duration-150 hover:bg-primary-dark"
+            className="relative inline-flex rounded-control px-5 py-2.5 text-body font-semibold btn-3d"
           >
             <SnowCorner className="pointer-events-none absolute -top-2 -left-1 h-5 w-9" />
             {t("lessons.emptyCta")}

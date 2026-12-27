@@ -8,7 +8,7 @@ import { useT } from "@/lib/i18n";
 const input =
   "rounded-xl border border-border bg-white px-3 py-2 text-sm text-text-primary shadow-[inset_0_2px_3px_rgba(0,0,0,0.04)] outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/10";
 const primaryBtn =
-  "rounded-lg bg-gradient-to-b from-primary-light to-primary px-4 py-2 text-sm font-semibold text-white shadow-[0_2px_0_0_var(--color-primary-dark)] transition hover:-translate-y-0.5 disabled:pointer-events-none disabled:opacity-60";
+  "rounded-lg px-4 py-2 text-sm font-semibold disabled:pointer-events-none disabled:opacity-60 btn-3d";
 
 function card(extra = "") {
   return `rounded-[20px] border border-border-light bg-white p-4 shadow-card sm:p-5 ${extra}`;

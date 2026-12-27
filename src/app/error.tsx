@@ -22,7 +22,7 @@ export default function ErrorPage({ error, retry }: { error: unknown; retry: () 
         <button
           type="button"
           onClick={() => retry()}
-          className="rounded-[1rem] bg-primary px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-primary-dark"
+          className="rounded-[1rem] px-5 py-2.5 text-sm font-semibold btn-3d"
         >
           {t("errorPage.retry")}
         </button>
