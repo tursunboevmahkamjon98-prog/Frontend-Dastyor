@@ -85,6 +85,16 @@ def _wrap_text(draw, text, font, max_width):
     return lines
 
 
+def _shown(subject: str, language: str) -> str:
+    """Subject name in the document's language, in capitals."""
+    return _display_subject(subject, language).upper()
+
+
+def _display_subject(subject: str, language: str) -> str:
+    from app.export_builder import _display_subject as shown  # export_builder imports this module
+    return shown(subject, language)
+
+
 def _grade_number(grade: str) -> str:
     m = re.match(r'\s*(\d+)', str(grade))
     return m.group(1) if m else str(grade)
@@ -158,7 +168,7 @@ def _build_cover_klassik(subject: str, title: str, grade: str, language: str) ->
 
     top_y = 220
     subj_font = _font(_FONT_BOLD, 26)
-    subj_text = subject.upper()
+    subj_text = _shown(subject, language)
     stw = draw.textlength(subj_text, font=subj_font)
     pill_pad = 22
     draw.rounded_rectangle([100, top_y, 100 + stw + pill_pad * 2, top_y + 56], radius=28, fill=(255, 255, 255))
@@ -240,7 +250,7 @@ def _build_cover_zamonaviy(subject: str, title: str, grade: str, language: str, 
     draw.text((badge_x0 + (badge_w - yw) / 2 - ybbox[0], badge_y0 + 92), year_text, font=year_font, fill=(255, 255, 255))
 
     subj_font = _font(_FONT_BOLD, 26)
-    draw.text((100, 340), subject.upper(), font=subj_font, fill=_MODERN_ACCENT)
+    draw.text((100, 340), _shown(subject, language), font=subj_font, fill=_MODERN_ACCENT)
 
     title_font = _font(_FONT_BOLD, 62)
     lines = _wrap_text(draw, title, title_font, W - 260)[:5]
@@ -302,7 +312,7 @@ def _build_cover_minimal(subject: str, title: str, grade: str, language: str) ->
     draw = ImageDraw.Draw(img)
 
     subj_font = _font(_FONT_REGULAR, 24)
-    subj_text = subject.upper()
+    subj_text = _shown(subject, language)
     stw = draw.textlength(subj_text, font=subj_font)
     draw.text(((W - stw) / 2, 220), subj_text, font=subj_font, fill=_MINIMAL_MUTED)
 
@@ -366,7 +376,7 @@ def _build_cover_rasmiy(subject: str, title: str, grade: str, language: str) -> 
     draw.text(((W - ttw) / 2, 220), tag_text, font=tag_font, fill=_FORMAL_ACCENT)
 
     subj_font = _font(_FONT_SERIF_BOLD, 24)
-    subj_text = subject.upper()
+    subj_text = _shown(subject, language)
     stw = draw.textlength(subj_text, font=subj_font)
     draw.text(((W - stw) / 2, 270), subj_text, font=subj_font, fill=_FORMAL_MUTED)
 
@@ -513,7 +523,6 @@ def _build_cover_nakscha(subject: str, title: str, grade: str, language: str) ->
                      fill=_NAK_GOLD)
     y += 56
 
-    from app.export_builder import _display_subject
     subj_font = _font(_FONT_SERIF_BOLD, 44)
     for line in _wrap_text(draw, f'{N["subject"]} {_display_subject(subject, language).lower()}', subj_font, W - 400)[:2]:
         centered(line, subj_font, y, _NAK_BLUE)
@@ -587,7 +596,7 @@ def _build_cover_rangli(subject: str, title: str, grade: str, language: str) -> 
     draw.polygon([(0, H), (0, H - 340), (340, H)], fill=_PLAYFUL_BLOCKS[1])
 
     subj_font = _font(_FONT_BOLD, 26)
-    subj_text = subject.upper()
+    subj_text = _shown(subject, language)
     pill_w = draw.textlength(subj_text, font=subj_font) + 44
     draw.rounded_rectangle([100, bar_h + 60, 100 + pill_w, bar_h + 116], radius=28, fill=_PLAYFUL_BLOCKS[0])
     draw.text((122, bar_h + 76), subj_text, font=subj_font, fill=(255, 255, 255))
@@ -675,7 +684,7 @@ def _build_cover_playful(subject: str, title: str, grade: str, language: str) ->
 
     left_x = 150
     subj_font = _font(_FONT_BOLD, 24)
-    subj_text = subject.upper()
+    subj_text = _shown(subject, language)
     pill_w = draw.textlength(subj_text, font=subj_font) + 48
     draw.rounded_rectangle([left_x, 130, left_x + pill_w, 186], radius=28,
                             fill=_NOTEBOOK_PALETTE[0], outline=_NOTEBOOK_DARK[0], width=2)

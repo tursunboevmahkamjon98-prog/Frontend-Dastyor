@@ -12,7 +12,7 @@ from docx.shared import Cm, Pt
 from app.assessment_design import _DOTS, _TAGS, _VARAQ_PALETTE, _VARAQ_UI, LETTERS, _key_answer, _language
 from app.docx_builder import (_add_illustration, _add_lesson_image_block, _clear_cell, _set_cell_shading,
                               _typeset_math_runs)
-from app.export_builder import CODE_FONT, _PRACTICAL_UI, _format_grade, _test_ui
+from app.export_builder import CODE_FONT, _PRACTICAL_UI, _display_subject, _format_grade, _test_ui
 from app.konspekt_design_docx import (INK, MUTED, WIDTH_CM, _borders, _cell_para, _fix_widths, _grid,
                                       _heading, _margins, _para, _rgb, _run, _Style, header,
                                       new_doc)
@@ -45,7 +45,7 @@ def _start(content: dict, tag: str, count_label: str, count: int, s: _Style):
     doc = new_doc(content, s)
     grade = str(content.get('grade') or '')
     header(doc, tag, {'title': content.get('title'), 'subtitle': content.get('description')}, [
-        (w['subject'], str(content.get('subject') or '')),
+        (w['subject'], _display_subject(str(content.get('subject') or ''), language)),
         (w['grade_suffix'].capitalize(), _format_grade(grade, w['grade_suffix']) if grade else ''),
         (count_label, str(count)),
         (w['date'], '____________')], s)

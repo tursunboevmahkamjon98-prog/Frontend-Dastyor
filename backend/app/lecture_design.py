@@ -20,7 +20,7 @@ import io
 
 from reportlab.platypus import Spacer
 
-from app.export_builder import (Paragraph, _format_grade, _math_inline, _pdf_code_card,
+from app.export_builder import (Paragraph, _display_subject, _format_grade, _math_inline, _pdf_code_card,
                                 _pdf_concept_card_grid)
 from app.konspekt_design import (LINE, MUTED, WIDTH, _box, _cap, _grid_rows, _section, _short,
                                  _Style, header, new_doc, side_by_side)
@@ -62,7 +62,7 @@ def build(content: dict, language: str = 'Русский') -> io.BytesIO:
         grade = _format_grade(grade, w['grade_suffix'])
     duration = str(content.get('duration') or '').strip() or w['duration_value']
     story = header(w['tag'], content, [
-        (w['subject'], str(content.get('subject') or '')),
+        (w['subject'], _display_subject(str(content.get('subject') or ''), language)),
         (w['grade_suffix'].capitalize(), grade), (w['duration'], duration),
         (w['date'], '____________')], s)
 

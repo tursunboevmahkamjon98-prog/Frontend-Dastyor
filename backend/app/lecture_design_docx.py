@@ -11,7 +11,7 @@ import io
 from app.docx_builder import (_DOCX_LABELS, _add_code_card, _add_concept_card_grid, _add_formula_card,
                               _add_visual_block, _clear_cell,
                               _set_cell_shading, _typeset_math_runs)
-from app.export_builder import _format_grade
+from app.export_builder import _display_subject, _format_grade
 from app.konspekt_design_docx import (MUTED, _cards, _cell_para, _grid, _heading, _margins, _para,
                                       _rgb, _run, _short, _Style, header, new_doc, side_by_side)
 from app.lecture_builder import _split_main_content, _words
@@ -23,11 +23,11 @@ def build(content: dict, language: str = 'Русский') -> io.BytesIO:
     s = _Style('general', language)
     accent = _rgb(s.accent)
     labels = _DOCX_LABELS.get(language, _DOCX_LABELS['Русский'])
-    doc = new_doc(content, s)
+    doc = new_doc(content, s, language)
 
     grade = str(content.get('grade') or '')
     header(doc, w['tag'], content, [
-        (w['subject'], str(content.get('subject') or '')),
+        (w['subject'], _display_subject(str(content.get('subject') or ''), language)),
         (w['grade_suffix'].capitalize(), _format_grade(grade, w['grade_suffix']) if grade else ''),
         (w['duration'], str(content.get('duration') or '').strip() or w['duration_value']),
         (w['date'], '____________')], s)

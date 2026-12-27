@@ -23,6 +23,7 @@ from docx.shared import Cm, Pt, RGBColor
 from app.docx_builder import (_add_code_card, _add_formula_card,
                               _add_visual_block, _add_worked_examples, _clear_cell,
                               _set_cell_shading, _strip_item_label, _typeset_math_runs)
+from app.export_builder import _display_grade, _display_subject
 from app.konspekt_design import _FAMILIES, _LABELS, _format_duration
 from app.lecture_builder import _split_definition, _split_main_content
 from app.subject_templates import safe_font
@@ -220,7 +221,7 @@ def _footer(doc, text: str, s: _Style):
         r._element.append(e)
 
 
-def new_doc(content: dict, s: _Style) -> Document:
+def new_doc(content: dict, s: _Style, language: str | None = None) -> Document:
     """A4 document with margins, base font and the title · subject footer."""
     doc = Document()
     sec = doc.sections[0]
@@ -232,8 +233,9 @@ def new_doc(content: dict, s: _Style) -> Document:
     normal.font.size = Pt(s.size)
     normal._element.get_or_add_rPr().get_or_add_rFonts().set(qn('w:eastAsia'), s.body)
     title = str(content.get('title') or '')
-    subject = str(content.get('subject') or '')
-    grade = str(content.get('grade') or '')
+    lang = language or str(content.get('language') or 'Русский')
+    subject = _display_subject(str(content.get('subject') or ''), lang)
+    grade = _display_grade(str(content.get('grade') or ''), lang)
     _footer(doc, ' · '.join(p for p in (title, ', '.join(q for q in (subject, grade) if q)) if p), s)
     return doc
 
@@ -275,12 +277,12 @@ def build(content: dict, L: dict, language: str, family: str) -> io.BytesIO:
     s = _Style(family, language)
     lab = _LABELS.get(language, _LABELS['Русский'])
     accent_rgb = _rgb(s.accent)
-    doc = new_doc(content, s)
+    doc = new_doc(content, s, language)
     en = language in ('English', 'Английский')
     header(doc, lab['tag'], content, [
         ('Subject' if en else 'Фан' if language == 'Таджикский' else 'Предмет',
-         str(content.get('subject') or '')),
-        (lab['grade'], str(content.get('grade') or '')),
+         _display_subject(str(content.get('subject') or ''), language)),
+        (lab['grade'], _display_grade(str(content.get('grade') or ''), language)),
         (L.get('duration', 'Время урока'), _format_duration(str(content.get('duration') or '').strip() or '—', language)),
         ('Date' if en else 'Сана' if language == 'Таджикский' else 'Дата', '____________')], s)
 

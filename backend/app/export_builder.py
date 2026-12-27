@@ -93,6 +93,10 @@ class Paragraph(_RLParagraph):
                 marked_up = _math_markup(text, size)
         except Exception:
             marked_up = text
+        # A stacked fraction is taller than a line of text; without this it
+        # runs under the next line, which cuts its bottom off.
+        if style is not None and "<img" in str(marked_up) and not getattr(style, "autoLeading", ""):
+            style = style.clone(style.name, autoLeading="max")
         try:
             super().__init__(marked_up, style, *args, **kwargs)
         except Exception as e:
@@ -1080,8 +1084,7 @@ def _pptx_visual_block(slide, top_in: float, width_in: float, block: dict, accen
             series_in = (data.get("series") or [])[:4]
             if not categories or not series_in:
                 return 0.0
-            chart_data = CategoryChartData()
-            chart_data.categories = categories
+            all_series = []
             for s in series_in:
                 raw_vals = list(s.get("values") or [])[:len(categories)]
                 vals = []
@@ -1091,7 +1094,16 @@ def _pptx_visual_block(slide, top_in: float, width_in: float, block: dict, accen
                     except (TypeError, ValueError):
                         vals.append(0)
                 vals += [0] * (len(categories) - len(vals))
-                chart_data.add_series(str(s.get("name", "")), vals)
+                all_series.append((str(s.get("name", "")), vals))
+
+            # Never "General": a Russian PowerPoint prints that word
+            # ("Основной") in place of every number on the chart.
+            decimals = next((d for d in (0, 1) if all(
+                abs(v - round(v, d)) < 1e-9 for _, vals in all_series for v in vals)), 2)
+            chart_data = CategoryChartData(number_format="0." + "0" * decimals if decimals else "0")
+            chart_data.categories = categories
+            for name, vals in all_series:
+                chart_data.add_series(name, vals)
 
             chart_kind = str(data.get("chart_type") or "bar").lower()
             xl_type = {
@@ -1132,7 +1144,13 @@ def _pptx_visual_block(slide, top_in: float, width_in: float, block: dict, accen
                         s.format.line.color.rgb = series_colors[i]
                         s.format.line.width = Pt(2.25)
                 chart.category_axis.tick_labels.font.size = Pt(10)
-                chart.value_axis.tick_labels.font.size = Pt(10)
+                # Every point carries its number, and a Russian PowerPoint misprints
+                # the scale (16.0 for 160), so the scale is left out.
+                chart.value_axis._element.delete_.set("val", "1")
+                # Headroom, so the number above the tallest bar stays off it.
+                top = max((v for _, vals in all_series for v in vals), default=0)
+                if top > 0:
+                    chart.value_axis.maximum_scale = top * 1.15
                 chart.value_axis.has_major_gridlines = False
 
             return chart_h_in
@@ -1465,8 +1483,10 @@ def build_presentation_pptx(content: dict) -> io.BytesIO:
             _pptx_sticker_decorations(slide)
 
         _add_shape(slide, MSO_SHAPE.RECTANGLE, Inches(0.9), Inches(6.85), Inches(11.5), Pt(0.75), _HAIRLINE)
+        _slide_lang = str(content.get("language") or "Русский")
         _add_text(slide, Inches(1.0), Inches(7.0), Inches(9.3), Inches(0.4),
-                  f"{content.get('subject', '')}  ·  {content.get('grade', '')}".strip(" ·"),
+                  f"{_display_subject(str(content.get('subject') or ''), _slide_lang)}  ·  "
+                  f"{_display_grade(str(content.get('grade') or ''), _slide_lang)}".strip(" ·"),
                   13, False, _MUTED)
 
         _add_logo_badge(slide, on_dark_bg=False)
@@ -1950,27 +1970,54 @@ def _format_grade(grade: str, suffix: str) -> str:
     return f"{stripped} {suffix}" if stripped else grade
 
 
+# Subject names as the website shows them (src/lib/messages.ts, "subject.*").
+# The stored value is only a key: Russian for some subjects, Tajik for others.
 _SUBJECT_DISPLAY_NAMES: dict[str, dict[str, str]] = {
-    "Информатика": {"Таджикский": "Технологияи иттилоотӣ", "Английский": "Computer Science"},
-    "Русский язык": {"Таджикский": "Забони русӣ", "Английский": "Russian Language"},
-    "Английский язык": {"Таджикский": "Забони англисӣ", "Английский": "English Language"},
-    "Таджикский язык": {"Таджикский": "Забони тоҷикӣ", "Английский": "Tajik Language"},
-    "Таджикская литература": {"Таджикский": "Адабиёти тоҷик", "Английский": "Tajik Literature"},
-    "История Таджикистана": {"Таджикский": "Таърихи Тоҷикистон", "Английский": "History of Tajikistan"},
-    "Всемирная история": {"Таджикский": "Таърихи умумиҷаҳонӣ", "Английский": "World History"},
-    "Математика": {"Английский": "Mathematics"},
-    "Алгебра": {"Английский": "Algebra"},
-    "Геометрия": {"Английский": "Geometry"},
-    "Физика": {"Английский": "Physics"},
-    "Химия": {"Английский": "Chemistry"},
-    "Биология": {"Английский": "Biology"},
-    "География": {"Английский": "Geography"},
+    key: {"Русский": ru, "Таджикский": tg, "Английский": en} for key, ru, tg, en in (
+        ("Математика", "Математика", "Математика", "Mathematics"),
+        ("Алгебра", "Алгебра", "Алгебра", "Algebra"),
+        ("Геометрия", "Геометрия", "Геометрия", "Geometry"),
+        ("Информатика", "Информатика", "Информатика", "Computer Science"),
+        ("Физика", "Физика", "Физика", "Physics"),
+        ("Химия", "Химия", "Химия", "Chemistry"),
+        ("Биология", "Биология", "Биология", "Biology"),
+        ("География", "География", "География", "Geography"),
+        ("Русский язык", "Русский язык", "Забони русӣ", "Russian Language"),
+        ("Английский язык", "Английский язык", "Забони англисӣ", "English Language"),
+        ("Таджикский язык", "Таджикский язык", "Забони тоҷикӣ", "Tajik Language"),
+        ("Таджикская литература", "Таджикская литература", "Адабиёт", "Tajik Literature"),
+        ("История Таджикистана", "История Таджикистана", "Таърихи Тоҷикистон", "History of Tajikistan"),
+        ("Всемирная история", "Всемирная история", "Таърихи ҷаҳон", "World History"),
+        ("Забони арабӣ", "Арабский язык", "Забони арабӣ", "Arabic Language"),
+        ("Забони фаронсавӣ", "Французский язык", "Забони фаронсавӣ", "French Language"),
+        ("Забони немисӣ", "Немецкий язык", "Забони немисӣ", "German Language"),
+        ("Санъат", "Изобразительное искусство", "Санъат", "Art"),
+        ("Суруд ва мусиқӣ", "Музыка", "Суруд ва мусиқӣ", "Music"),
+        ("Технология", "Технология", "Технология", "Technology"),
+        ("Интихоби касб", "Выбор профессии", "Интихоби касб", "Career Choice"),
+        ("Маърифати оиладорӣ", "Основы семьи", "Маърифати оиладорӣ", "Family Studies"),
+        ("Омодагии ибтидоии ҳарбӣ", "Начальная военная подготовка", "Омодагии ибтидоии ҳарбӣ", "Basic Military Training"),
+        ("Ҳуқуқ", "Право", "Ҳуқуқ", "Law"),
+        ("Табиатшиносӣ", "Естествознание", "Табиатшиносӣ", "Natural Science"),
+        ("Тарбияи ҷисмонӣ", "Физическая культура", "Тарбияи ҷисмонӣ", "Physical Education"),
+        ("Ҷомеашиносӣ", "Обществознание", "Ҷомеашиносӣ", "Social Studies"),
+        ("Соати тарбиявӣ", "Классный час", "Соати тарбиявӣ", "Class Hour"),
+        ("Синфҳои ибтидоӣ", "Начальные классы", "Синфҳои ибтидоӣ", "Primary Grades"),
+    )
 }
 
 
 def _display_subject(subject: str, language: str) -> str:
+    language = "Английский" if language == "English" else language
     return _SUBJECT_DISPLAY_NAMES.get(subject, {}).get(language, subject)
 
+
+_GRADE_SUFFIXES = {"Русский": "класс", "Таджикский": "синф", "Английский": "grade", "English": "grade"}
+
+
+def _display_grade(grade: str, language: str) -> str:
+    """The stored "8 класс" in the document's own language."""
+    return _format_grade(grade, _GRADE_SUFFIXES.get(language, "класс")) if grade else ""
 
 
 _LECTURE_INK = "#141821"
@@ -2928,7 +2975,7 @@ def build_konspekt_pdf(content: dict, language: str = 'Русский', doc_type
 
     tag_line = L['tag']
     if subject:
-        tag_line += f"  •  {subject}"
+        tag_line += f"  •  {_display_subject(subject, language)}"
     if grade:
         tag_line += f"  •  {_format_grade(grade, L['grade_suffix'])}"
 

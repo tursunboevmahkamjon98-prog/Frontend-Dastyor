@@ -248,8 +248,10 @@ def draw_footer(slide, d: Design, index: int, total: int) -> None:
 # ---------------------------------------------------------------------
 
 def _meta(content: dict) -> tuple[str, str, str]:
-    subject = str(content.get("subject") or "").strip()
-    grade = str(content.get("grade") or "").strip()
+    from app.export_builder import _display_grade, _display_subject
+    language = str(content.get("language") or "Русский")
+    subject = _display_subject(str(content.get("subject") or "").strip(), language)
+    grade = _display_grade(str(content.get("grade") or "").strip(), language)
     meta = " · ".join(p for p in (subject, grade) if p)
     return subject, grade, meta
 

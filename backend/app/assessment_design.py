@@ -17,7 +17,7 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.platypus import Flowable, KeepTogether, PageBreak, Spacer, Table, TableStyle
 
 from app.export_builder import (CODE_FONT, FONT_NAME, FONT_NAME_BOLD, Paragraph, _PRACTICAL_UI,
-                                _format_grade, _math_inline, _pdf_illustration_image, _test_ui)
+                                _display_subject, _format_grade, _math_inline, _pdf_illustration_image, _test_ui)
 from app.konspekt_design import (INK, LINE, MUTED, WIDTH, _box, _grid, _section, _Style, header,
                                  new_doc)
 from app.lecture_builder import _words
@@ -85,7 +85,7 @@ def _start(content: dict, tag: str, count_label: str, count: int, s: _Style):
     grade = str(content.get('grade') or '')
     head_content = {'title': content.get('title'), 'subtitle': content.get('description')}
     story = header(tag, head_content, [
-        (w['subject'], str(content.get('subject') or '')),
+        (w['subject'], _display_subject(str(content.get('subject') or ''), language)),
         (w['grade_suffix'].capitalize(), _format_grade(grade, w['grade_suffix']) if grade else ''),
         (count_label, str(count)),
         (w['date'], '____________')], s)

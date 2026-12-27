@@ -22,7 +22,7 @@ from reportlab.platypus import (BaseDocTemplate, Flowable, Frame, KeepTogether, 
                                 Spacer, Table, TableStyle)
 
 from app.export_builder import (CODE_FONT, FONT_NAME, FONT_NAME_BOLD, MATH_FONT, MATH_FONT_BOLD,
-                                Paragraph, _format_grade, _math_inline, _pdf_code_card,
+                                Paragraph, _display_subject, _format_grade, _math_inline, _pdf_code_card,
                                 _pdf_concept_card_grid)
 from app.lecture_builder import (_Design, _formula_block, _split_definition,
                                  _split_main_content, _uid, _visual)
@@ -227,11 +227,11 @@ def _format_duration(value: str, language: str) -> str:
 def new_doc(buf, content: dict, s: _Style, language: str | None = None) -> BaseDocTemplate:
     """A4 page with the footer line, title · subject and page number."""
     title = str(content.get('title') or '')
-    subject = str(content.get('subject') or '')
+    lang = language or str(content.get('language') or 'Русский')
+    subject = _display_subject(str(content.get('subject') or ''), lang)
     grade = str(content.get('grade') or '')
     # The stored grade is the Russian "8 класс"; print it in the document's
     # language so a Tajik page does not end in a Russian footer.
-    lang = language or str(content.get('language') or 'Русский')
     if grade:
         grade = _format_grade(grade, _GRADE_SUFFIX.get(lang, 'класс'))
     footer_text = ' · '.join(p for p in (title, ', '.join(q for q in (subject, grade) if q)) if p)
@@ -285,7 +285,7 @@ def build(content: dict, words: dict, language: str, family: str) -> io.BytesIO:
     lab = _LABELS.get(language, _LABELS['Русский'])
     buf = io.BytesIO()
     width = WIDTH
-    subject = str(content.get('subject') or '')
+    subject = _display_subject(str(content.get('subject') or ''), language)
     # The stored grade is the Russian "8 класс"; print it in the document's
     # own language, same as new_doc's footer below.
     grade = str(content.get('grade') or '')
