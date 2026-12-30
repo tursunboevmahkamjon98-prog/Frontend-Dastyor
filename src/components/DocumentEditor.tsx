@@ -1,27 +1,17 @@
 "use client";
 
-import { useEditor, EditorContent, type JSONContent, type Editor } from "@tiptap/react";
-import { Node } from "@tiptap/core";
+import { useEditor, EditorContent, type JSONContent } from "@tiptap/react";
+import { Extension, Node } from "@tiptap/core";
+import { Plugin } from "@tiptap/pm/state";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import type { Node as DocNode } from "@tiptap/pm/model";
 import StarterKit from "@tiptap/starter-kit";
-import Underline from "@tiptap/extension-underline";
-import TextAlign from "@tiptap/extension-text-align";
-import Link from "@tiptap/extension-link";
-import TextStyle from "@tiptap/extension-text-style";
-import Color from "@tiptap/extension-color";
-import Highlight from "@tiptap/extension-highlight";
 import { renderToString } from "katex";
-import { useEffect, useRef, useState } from "react";
-import {
-  Bold, Italic, Underline as UnderlineIcon, Strikethrough, List, ListOrdered, Undo2, Redo2,
-  AlignLeft, AlignCenter, AlignRight, Link2 as LinkIcon, Loader2,
-  Palette, Highlighter, IndentIncrease, IndentDecrease, ChevronDown,
-  Bookmark, Printer, Copy,
-} from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { createPortal } from "react-dom";
+import { ChevronDown, Loader2, Redo2, Undo2 } from "lucide-react";
 import { useT } from "@/lib/i18n";
-import VisualBlockRenderer, { type VisualBlock } from "./konspekt/VisualBlockRenderer";
-import MathText from "./konspekt/MathText";
-
-type Lang = "ru" | "tg" | "en";
+import { LessonIntro, LessonOutro, LessonSlot, type Lang, type SlotName } from "./konspekt/LessonSections";
 
 /* Fields that are plain prose/lists in the konspekt+lektsiya content schema
  * (see backend/app/ai_service.py's RETURN JSON) and therefore safe to show
@@ -29,8 +19,8 @@ type Lang = "ru" | "tg" | "en";
  * (lesson_stages, quick_check, formulas, concept_cards with tables,
  * code_blocks, visual_blocks, worked_examples) is genuinely structured data
  * — editing it as free text and parsing it back would risk silently
- * corrupting it — so those render as read-only cards below the editor
- * instead, same as before, just not inside a PDF iframe. Saving NEVER
+ * corrupting it — so those are shown read-only (konspekt/LessonSections),
+ * between the text sections they belong to. Saving NEVER
  * rebuilds the whole content object: it only overwrites the specific keys
  * below, so every field this component doesn't know about passes through
  * completely untouched. */
@@ -52,26 +42,66 @@ const LABELS: Record<ListField | ProseField, Record<Lang, string>> = {
   summary: { ru: "Итог", tg: "Хулоса", en: "Summary" },
 };
 
-const STRUCTURED_LABELS: Record<string, Record<Lang, string>> = {
-  lesson_stages: { ru: "Этапы урока", tg: "Марҳилаҳои дарс", en: "Lesson stages" },
-  quick_check: { ru: "Быстрая проверка", tg: "Санҷиши тез", en: "Quick check" },
-  formulas: { ru: "Формулы", tg: "Формулаҳо", en: "Formulas" },
-  concept_cards: { ru: "Понятия", tg: "Мафҳумҳо", en: "Concepts" },
-  code_blocks: { ru: "Код", tg: "Код", en: "Code" },
-  worked_examples: { ru: "Решённые примеры", tg: "Мисолҳои ҳалшуда", en: "Worked examples" },
-  real_life_examples: { ru: "Примеры из жизни", tg: "Мисолҳои ҳаётӣ", en: "Real-life examples" },
-};
-
 const FIELD_ORDER: (ListField | ProseField)[] = [
   "objectives", "competencies", "key_concepts", "main_content", "tools",
   "group_work", "consolidation", "summary", "important_notes", "homework",
 ];
 
-const LESSON_STAGE_HEADERS: Record<Lang, [string, string, string]> = {
-  ru: ["Этап", "Время", "Деятельность учителя и учеников"],
-  tg: ["Марҳила", "Вақт", "Фаъолияти омӯзгор ва хонандагон"],
-  en: ["Stage", "Time", "Teacher and learner activity"],
+/* Where each read-only group stands: after the first of these sections that the
+ * document still has. */
+const SLOTS: Record<SlotName, (ListField | ProseField)[]> = {
+  stages: ["competencies", "objectives"],
+  concepts: ["key_concepts"],
+  main: ["main_content", "key_concepts"],
+  check: ["consolidation", "group_work", "tools", "main_content"],
 };
+const SLOT_NAMES = Object.keys(SLOTS) as SlotName[];
+
+/** Puts the slot elements between the sections and marks the term in "term:
+ *  meaning" items. Both are display only: the saved text does not change. */
+function lessonLayout(lk: Lang, slots: Record<SlotName, HTMLElement>) {
+  const fieldOf = new Map([...LIST_FIELDS, ...PROSE_FIELDS].map((key) => [LABELS[key][lk], key]));
+
+  function decorate(doc: DocNode): DecorationSet {
+    const ends = new Map<string, number>();
+    const decorations: Decoration[] = [];
+    let current: string | undefined;
+    doc.forEach((node, offset) => {
+      if (node.type.name === "heading") current = fieldOf.get(node.textContent.trim()) ?? current;
+      if (!current) return;
+      ends.set(current, offset + node.nodeSize);
+      if (current !== "key_concepts" && current !== "group_work") return;
+      node.descendants((child, pos) => {
+        if (child.type.name !== "listItem") return true;
+        const first = child.firstChild?.firstChild;
+        const colon = first?.isText ? (first.text ?? "").indexOf(":") : -1;
+        const from = offset + 1 + pos + 2;
+        if (colon > 0 && colon < 60) decorations.push(Decoration.inline(from, from + colon + 1, { class: "lesson-term" }));
+        return false;
+      });
+    });
+    SLOT_NAMES.forEach((name, i) => {
+      const after = SLOTS[name].find((key) => ends.has(key));
+      const pos = after ? ends.get(after)! : name === "stages" ? 0 : doc.content.size;
+      decorations.push(Decoration.widget(pos, slots[name], { key: name, side: i - SLOT_NAMES.length, ignoreSelection: true, stopEvent: () => true }));
+    });
+    return DecorationSet.create(doc, decorations);
+  }
+
+  return Extension.create({
+    name: "lessonLayout",
+    addProseMirrorPlugins() {
+      const plugin: Plugin<DecorationSet> = new Plugin<DecorationSet>({
+        state: {
+          init: (_, state) => decorate(state.doc),
+          apply: (tr, old) => (tr.docChanged ? decorate(tr.doc) : old),
+        },
+        props: { decorations: (state) => plugin.getState(state) },
+      });
+      return [plugin];
+    },
+  });
+}
 
 function langKey(language?: string): Lang {
   if (language === "Таджикский") return "tg";
@@ -116,7 +146,9 @@ const InlineMath = Node.create({
   atom: true,
   selectable: false,
   addAttributes() {
-    return { source: { default: "" } };
+    // The formula sits in data-inline-math; without this it is read as empty
+    // and the next save writes it back as "$$".
+    return { source: { default: "", parseHTML: (el) => el.getAttribute("data-inline-math") ?? "" } };
   },
   parseHTML() {
     return [{ tag: "span[data-inline-math]" }];
@@ -287,11 +319,11 @@ function parseDocToFields(doc: JSONContent, lk: Lang): Partial<Record<ListField 
       }
     } else if (node.type === "paragraph") {
       const text = nodeText(node).trim();
-      if (currentField && !isListField(currentField) && text) prose.push(text);
+      if (currentField && text) (isListField(currentField) ? list : prose).push(text);
     } else if (node.type === "bulletList" || node.type === "orderedList") {
       for (const li of node.content ?? []) {
         const text = nodeText(li).trim();
-        if (currentField && isListField(currentField) && text) list.push(text);
+        if (currentField && text) (isListField(currentField) ? list : prose).push(text);
       }
     } else if (node.type === "codeBlock") {
       const text = nodeText(node).trim();
@@ -302,86 +334,103 @@ function parseDocToFields(doc: JSONContent, lk: Lang): Partial<Record<ListField 
   return result;
 }
 
-const TOOLBAR_BTN =
-  "flex h-7 w-7 items-center justify-center rounded transition disabled:opacity-30";
-
-/* onMouseDown + preventDefault, not just onClick, is the standard fix for
- * the classic contentEditable-toolbar bug: a plain button click first
- * fires mousedown, which blurs the editor and collapses its selection
- * BEFORE the click handler runs — so by the time toggleBold()/etc. fires,
- * there's nothing valid to apply it to and the command silently no-ops.
- * Blocking mousedown's default keeps the editor focused and its selection
- * intact the whole time. */
-function ToolbarButton({
-  onClick, active, label, children,
-}: {
-  onClick: () => void;
-  active?: boolean;
+/** A one-line field that grows with its text instead of cutting it off. */
+function AutoText({ value, onChange, className, readOnly, label }: {
+  value: string;
+  onChange: (value: string) => void;
+  className: string;
+  readOnly: boolean;
   label: string;
-  children: React.ReactNode;
 }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const fit = () => {
+      el.style.height = "0";
+      el.style.height = `${el.scrollHeight}px`;
+    };
+    fit();
+    let width = el.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (el.clientWidth === width) return;
+      width = el.clientWidth;
+      fit();
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [value]);
   return (
-    <button
-      type="button"
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={onClick}
+    <textarea
+      ref={ref}
+      rows={1}
+      value={value}
       aria-label={label}
-      className={`${TOOLBAR_BTN} ${active ? "bg-primary-50 text-primary" : "text-text-secondary hover:bg-surface-muted"}`}
-    >
-      {children}
-    </button>
+      readOnly={readOnly}
+      onChange={(e) => onChange(e.target.value.replace(/\n/g, " "))}
+      className={className}
+    />
   );
 }
 
-const HEADING_OPTIONS: { label: string; level: 1 | 2 | 3 | null }[] = [
-  { label: "Normal", level: null },
-  { label: "H1", level: 1 },
-  { label: "H2", level: 2 },
-  { label: "H3", level: 3 },
-];
+/** The sections of the lesson, to jump between them. */
+function Outline({ sheet, version }: { sheet: RefObject<HTMLElement | null>; version: unknown }) {
+  const [items, setItems] = useState<string[]>([]);
+  const [active, setActive] = useState(0);
+  const [open, setOpen] = useState(false); // small screens only; the wide layout always shows the list
+  const t = useT();
+  const headings = () => [...(sheet.current?.querySelectorAll<HTMLElement>("h2") ?? [])].filter((h) => h.textContent?.trim());
 
-/* A labeled "Heading 1 ⌄"-style dropdown instead of three bare icon
- * buttons — same three toggleHeading/setParagraph commands underneath,
- * just grouped into one ribbon control like a real document editor's
- * block-type picker. */
-function HeadingDropdown({ editor }: { editor: Editor | null }) {
-  const [open, setOpen] = useState(false);
-  const current =
-    HEADING_OPTIONS.find((o) => o.level && editor?.isActive("heading", { level: o.level }))?.label ?? "Normal";
+  useEffect(() => {
+    let frame = 0;
+    const read = () => {
+      frame = 0;
+      const all = headings();
+      const names = all.map((h) => h.textContent!.trim());
+      setItems((old) => (old.length === names.length && old.every((n, i) => n === names[i]) ? old : names));
+      const atEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+      const passed = all.filter((h) => h.getBoundingClientRect().top < 140).length - 1;
+      setActive(atEnd && window.scrollY > 0 ? all.length - 1 : Math.max(0, passed));
+    };
+    const plan = () => { if (!frame) frame = requestAnimationFrame(read); };
+    plan();
+    const observer = new MutationObserver(plan);
+    if (sheet.current) observer.observe(sheet.current, { childList: true, subtree: true, characterData: true });
+    window.addEventListener("scroll", plan, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      window.removeEventListener("scroll", plan);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [version]);
 
   return (
-    <div className="relative">
-      <button
-        type="button"
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={() => setOpen((v) => !v)}
-        className="flex h-7 items-center gap-1 rounded px-2 text-xs font-medium text-text-secondary transition hover:bg-surface-muted"
-      >
-        {current}
-        <ChevronDown className="h-3 w-3" />
-      </button>
-      {open && (
-        <div className="absolute left-0 top-full z-20 mt-1 w-24 rounded-lg border border-border-light bg-surface py-1 shadow-lg">
-          {HEADING_OPTIONS.map((o) => (
-            <button
-              key={o.label}
-              type="button"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => {
-                if (o.level === null) editor?.chain().focus().setParagraph().run();
-                else editor?.chain().focus().toggleHeading({ level: o.level }).run();
-                setOpen(false);
-              }}
-              className={`block w-full px-3 py-1.5 text-left text-xs transition hover:bg-surface-muted ${
-                current === o.label ? "text-primary" : "text-text-primary"
-              }`}
-            >
-              {o.label}
-            </button>
+    <nav className="document-outline">
+      {items.length > 2 && (
+        <>
+        <button type="button" className="document-outline__toggle" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+          {t("material.contents")}
+          <ChevronDown className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
+        </button>
+        <ol className={open ? "is-open" : undefined}>
+          {items.map((name, i) => (
+            <li key={i}>
+              <button type="button" aria-current={i === active ? "true" : undefined}
+                onClick={() => {
+                  setOpen(false);
+                  // After the list has closed, so the page no longer shifts.
+                  const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+                  setTimeout(() => headings()[i]?.scrollIntoView({ block: "start", behavior: smooth ? "smooth" : "auto" }), 50);
+                }}>
+                {name}
+              </button>
+            </li>
           ))}
-        </div>
+        </ol>
+        </>
       )}
-    </div>
+    </nav>
   );
 }
 
@@ -389,18 +438,16 @@ export default function DocumentEditor({
   content,
   editable,
   onSave,
-  isFavorite,
-  onToggleFavorite,
-  onDuplicate,
-  showHeader = true,
+  meta,
+  renderHeader,
 }: {
   content: Record<string, unknown>;
   editable: boolean;
   onSave: (patch: Record<string, unknown>) => Promise<void>;
-  isFavorite?: boolean;
-  onToggleFavorite?: () => void;
-  onDuplicate?: () => void;
-  showHeader?: boolean;
+  /** Subject and grade, shown under the title together with the duration. */
+  meta: string[];
+  /** The page's top bar; it receives the undo/redo buttons and the save state. */
+  renderHeader: (controls: ReactNode) => ReactNode;
 }) {
   const t = useT();
   const lk = langKey(typeof content.language === "string" ? content.language : undefined);
@@ -410,17 +457,24 @@ export default function DocumentEditor({
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const skipNextLoad = useRef(false);
 
+  const sheetRef = useRef<HTMLElement>(null);
+  // Real elements that the editor keeps between its sections; React fills them.
+  const [slots] = useState(() => Object.fromEntries(SLOT_NAMES.map((name) => {
+    const el = document.createElement("div");
+    el.className = "document-structured-content";
+    return [name, el];
+  })) as unknown as Record<SlotName, HTMLElement>);
+
+  const [extensions] = useState(() => [
+    // Only text and structure are saved (parseDocToFields), so marks such as
+    // bold are switched off: they would vanish on the next open.
+    StarterKit.configure({ bold: false, italic: false, strike: false, code: false, blockquote: false, horizontalRule: false }),
+    InlineMath,
+    lessonLayout(lk, slots),
+  ]);
+
   const editor = useEditor({
-    extensions: [
-      StarterKit,
-      InlineMath,
-      Underline,
-      TextAlign.configure({ types: ["heading", "paragraph"] }),
-      Link.configure({ openOnClick: false }),
-      TextStyle,
-      Color,
-      Highlight.configure({ multicolor: false }),
-    ],
+    extensions,
     content: buildInitialHtml(content, lk),
     editable,
     immediatelyRender: false,
@@ -476,274 +530,63 @@ export default function DocumentEditor({
     if (saveTimer.current) clearTimeout(saveTimer.current);
   }, []);
 
-  const visualBlocks = Array.isArray(content.visual_blocks) ? (content.visual_blocks as VisualBlock[]) : [];
-  const lessonStages = Array.isArray(content.lesson_stages) ? (content.lesson_stages as { minutes?: number; stage?: string; activity?: string }[]) : [];
-  const quickCheck = Array.isArray(content.quick_check) ? (content.quick_check as { question?: string; answer?: string }[]) : [];
-  const formulas = Array.isArray(content.formulas) ? (content.formulas as { formula?: string; explanation?: string }[]) : [];
-  const conceptCards = Array.isArray(content.concept_cards) ? (content.concept_cards as { title?: string; tag?: string; table?: string[][]; note?: string }[]) : [];
-  const codeBlocks = Array.isArray(content.code_blocks) ? (content.code_blocks as { language?: string; code?: string; explanation?: string }[]) : [];
-  const workedExamples = Array.isArray(content.worked_examples) ? (content.worked_examples as Record<string, unknown>[]) : [];
+  const duration = typeof content.duration === "string" ? content.duration.trim() : "";
+  const controls = editable && (
+    <>
+      <span role="status" className="document-workspace__state">
+        {saveState === "saving" && (<><Loader2 className="h-3 w-3 animate-spin" />{t("material.saving")}</>)}
+        {saveState === "saved" && t("material.saved")}
+      </span>
+      {/* preventDefault on mousedown keeps the cursor inside the text. */}
+      <button type="button" className="document-workspace__icon" title={t("material.undo")} aria-label={t("material.undo")}
+        onMouseDown={(e) => e.preventDefault()} onClick={() => editor?.chain().focus().undo().run()}>
+        <Undo2 className="h-4 w-4" />
+      </button>
+      <button type="button" className="document-workspace__icon" title={t("material.redo")} aria-label={t("material.redo")}
+        onMouseDown={(e) => e.preventDefault()} onClick={() => editor?.chain().focus().redo().run()}>
+        <Redo2 className="h-4 w-4" />
+      </button>
+    </>
+  );
 
   return (
-    <div className="workspace-paper overflow-hidden rounded-[4px]">
-      {editable && showHeader && (
-        <div className="workspace-toolbar sticky top-0 z-20 flex items-center justify-between gap-3 px-4 py-2.5">
-          <p className="min-w-0 truncate text-sm font-semibold text-text-secondary">{title || "—"}</p>
-          <div className="flex shrink-0 items-center gap-0.5">
-            {onToggleFavorite && (
-              <ToolbarButton label="Bookmark" active={isFavorite} onClick={onToggleFavorite}>
-                <Bookmark className="h-3.5 w-3.5" />
-              </ToolbarButton>
-            )}
-            <ToolbarButton label="Print" onClick={() => window.print()}>
-              <Printer className="h-3.5 w-3.5" />
-            </ToolbarButton>
-            {onDuplicate && (
-              <ToolbarButton label="Duplicate" onClick={onDuplicate}>
-                <Copy className="h-3.5 w-3.5" />
-              </ToolbarButton>
-            )}
-          </div>
-        </div>
-      )}
-
-      {editable && (
-        <div className={`workspace-toolbar sticky ${showHeader ? "top-[2.65rem]" : "top-0"} z-10 flex flex-wrap items-center gap-1 border-b px-4 py-2`}>
-          <ToolbarButton label="Undo" onClick={() => editor?.chain().focus().undo().run()}>
-            <Undo2 className="h-3.5 w-3.5" />
-          </ToolbarButton>
-          <ToolbarButton label="Redo" onClick={() => editor?.chain().focus().redo().run()}>
-            <Redo2 className="h-3.5 w-3.5" />
-          </ToolbarButton>
-          <span className="mx-1 h-4 w-px bg-border-light" />
-          <HeadingDropdown editor={editor} />
-          <span className="mx-1 h-4 w-px bg-border-light" />
-          <ToolbarButton label="Bold" active={editor?.isActive("bold")} onClick={() => editor?.chain().focus().toggleBold().run()}>
-            <Bold className="h-3.5 w-3.5" />
-          </ToolbarButton>
-          <ToolbarButton label="Italic" active={editor?.isActive("italic")} onClick={() => editor?.chain().focus().toggleItalic().run()}>
-            <Italic className="h-3.5 w-3.5" />
-          </ToolbarButton>
-          <ToolbarButton label="Underline" active={editor?.isActive("underline")} onClick={() => editor?.chain().focus().toggleUnderline().run()}>
-            <UnderlineIcon className="h-3.5 w-3.5" />
-          </ToolbarButton>
-          <ToolbarButton label="Strikethrough" active={editor?.isActive("strike")} onClick={() => editor?.chain().focus().toggleStrike().run()}>
-            <Strikethrough className="h-3.5 w-3.5" />
-          </ToolbarButton>
-          <span className="mx-1 h-4 w-px bg-border-light" />
-          <ToolbarButton label="Bullet list" active={editor?.isActive("bulletList")} onClick={() => editor?.chain().focus().toggleBulletList().run()}>
-            <List className="h-3.5 w-3.5" />
-          </ToolbarButton>
-          <ToolbarButton label="Ordered list" active={editor?.isActive("orderedList")} onClick={() => editor?.chain().focus().toggleOrderedList().run()}>
-            <ListOrdered className="h-3.5 w-3.5" />
-          </ToolbarButton>
-          <ToolbarButton label="Decrease indent" onClick={() => editor?.chain().focus().liftListItem("listItem").run()}>
-            <IndentDecrease className="h-3.5 w-3.5" />
-          </ToolbarButton>
-          <ToolbarButton label="Increase indent" onClick={() => editor?.chain().focus().sinkListItem("listItem").run()}>
-            <IndentIncrease className="h-3.5 w-3.5" />
-          </ToolbarButton>
-          <span className="mx-1 h-4 w-px bg-border-light" />
-          <label className={`${TOOLBAR_BTN} relative cursor-pointer text-text-secondary hover:bg-surface-muted`} aria-label="Text color">
-            <Palette className="h-3.5 w-3.5" />
-            <input
-              type="color"
-              className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-              onMouseDown={(e) => e.stopPropagation()}
-              onChange={(e) => editor?.chain().focus().setColor(e.target.value).run()}
-            />
-          </label>
-          <ToolbarButton label="Highlight" active={editor?.isActive("highlight")} onClick={() => editor?.chain().focus().toggleHighlight().run()}>
-            <Highlighter className="h-3.5 w-3.5" />
-          </ToolbarButton>
-          <span className="mx-1 h-4 w-px bg-border-light" />
-          <ToolbarButton label="Align left" active={editor?.isActive({ textAlign: "left" })} onClick={() => editor?.chain().focus().setTextAlign("left").run()}>
-            <AlignLeft className="h-3.5 w-3.5" />
-          </ToolbarButton>
-          <ToolbarButton label="Align center" active={editor?.isActive({ textAlign: "center" })} onClick={() => editor?.chain().focus().setTextAlign("center").run()}>
-            <AlignCenter className="h-3.5 w-3.5" />
-          </ToolbarButton>
-          <ToolbarButton label="Align right" active={editor?.isActive({ textAlign: "right" })} onClick={() => editor?.chain().focus().setTextAlign("right").run()}>
-            <AlignRight className="h-3.5 w-3.5" />
-          </ToolbarButton>
-          <ToolbarButton
-            label="Link"
-            active={editor?.isActive("link")}
-            onClick={() => {
-              if (!editor) return;
-              if (editor.isActive("link")) {
-                editor.chain().focus().unsetLink().run();
-                return;
-              }
-              const url = window.prompt("URL");
-              if (url) editor.chain().focus().setLink({ href: url }).run();
-            }}
-          >
-            <LinkIcon className="h-3.5 w-3.5" />
-          </ToolbarButton>
-
-          <span className="ml-auto flex items-center gap-1.5 text-xs text-text-tertiary">
-            {saveState === "saving" && (<><Loader2 className="h-3 w-3 animate-spin" />{t("material.saving")}</>)}
-            {saveState === "saved" && t("material.saved")}
-          </span>
-        </div>
-      )}
-
-      {editable && (
-        <div
-          className={`document-ruler sticky ${showHeader ? "top-[5.15rem]" : "top-[2.6rem]"} z-[5] hidden h-5 select-none items-end gap-0 overflow-hidden border-b border-border-light bg-slate-50 px-4 text-[8px] leading-none text-text-tertiary sm:flex`}
-          aria-hidden
-        >
-          {Array.from({ length: 24 }).map((_, i) => (
-            <span key={i} className="flex-1 border-l border-border-light/70 pb-0.5 pl-0.5">
-              {i + 1}
-            </span>
-          ))}
-        </div>
-      )}
-
-      <div className="px-1 py-6 sm:px-2 sm:py-8">
-        <input
-          value={title}
-          onChange={(e) => { setTitle(e.target.value); scheduleSave(); }}
-          readOnly={!editable}
-          className="mb-1 w-full border-none bg-transparent text-2xl font-bold text-text-primary outline-none"
-        />
-        {(subtitle || editable) && (
-          <input
-            value={subtitle}
-            onChange={(e) => { setSubtitle(e.target.value); scheduleSave(); }}
+    <>
+      {renderHeader(controls)}
+      <div className="document-layout">
+      <Outline sheet={sheetRef} version={editor} />
+      <article ref={sheetRef} className="document-sheet">
+        <header className="document-sheet__head">
+          <AutoText
+            label="Title"
+            value={title}
+            onChange={(v) => { setTitle(v); scheduleSave(); }}
             readOnly={!editable}
-            placeholder={editable ? "—" : undefined}
-            className="mb-4 w-full border-none bg-transparent text-sm text-text-secondary outline-none placeholder:text-text-tertiary"
+            className="document-sheet__title"
           />
-        )}
-        {typeof content.duration === "string" && content.duration && (
-          <p className="mb-6 text-xs text-text-tertiary">{content.duration}</p>
-        )}
+          {subtitle && (
+            <AutoText
+              label="Subtitle"
+              value={subtitle}
+              onChange={(v) => { setSubtitle(v); scheduleSave(); }}
+              readOnly={!editable}
+              className="document-sheet__subtitle"
+            />
+          )}
+          <p className="document-sheet__meta">
+            {[...meta, duration].filter(Boolean).map((part) => <span key={part}>{part}</span>)}
+          </p>
+        </header>
 
-        <div className="document-editor-body">
+        <div className="document-sheet__body">
+          <div className="document-structured-content"><LessonIntro content={content} lang={lk} /></div>
           <EditorContent editor={editor} />
+          <div className="document-structured-content"><LessonOutro content={content} lang={lk} /></div>
         </div>
-
-        {(visualBlocks.length > 0 || lessonStages.length > 0 || quickCheck.length > 0 || formulas.length > 0 || conceptCards.length > 0 || codeBlocks.length > 0 || workedExamples.length > 0) && (
-          <div className="document-structured-content mt-8 space-y-7">
-            {lessonStages.length > 0 && (
-              <section>
-                <h2 className="mb-2 text-sm font-bold text-text-primary">{STRUCTURED_LABELS.lesson_stages[lk]}</h2>
-                <div className="overflow-x-auto">
-                  <table className="w-full border-collapse text-sm">
-                    <thead>
-                      <tr>
-                        {LESSON_STAGE_HEADERS[lk].map((header) => <th key={header}>{header}</th>)}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {lessonStages.map((s, i) => (
-                        <tr key={i}>
-                          <td className="font-semibold"><MathText text={s.stage ?? ""} /></td>
-                          <td className="whitespace-nowrap">{s.minutes != null ? `${s.minutes} мин` : ""}</td>
-                          <td><MathText text={s.activity ?? ""} /></td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </section>
-            )}
-
-            {formulas.length > 0 && (
-              <section>
-                <h2 className="mb-2 text-sm font-bold text-text-primary">{STRUCTURED_LABELS.formulas[lk]}</h2>
-                <div className="space-y-1.5">
-                  {formulas.map((f, i) => (
-                    <p key={i} className="text-sm leading-relaxed">
-                      <span className="rounded bg-surface-muted px-1.5 py-0.5 font-mono text-primary"><MathText text={f.formula ?? ""} /></span>
-                      <span className="ml-2 text-text-secondary"><MathText text={f.explanation ?? ""} /></span>
-                    </p>
-                  ))}
-                </div>
-              </section>
-            )}
-
-            {conceptCards.length > 0 && (
-              <section className="space-y-4">
-                <h2 className="text-sm font-bold text-text-primary">{STRUCTURED_LABELS.concept_cards[lk]}</h2>
-                {conceptCards.map((c, i) => (
-                  <div key={i}>
-                    <p className="mb-1 text-sm font-semibold text-text-primary"><MathText text={c.title ?? ""} /> {c.tag ? <span className="rounded bg-surface-muted px-1.5 py-0.5 font-mono text-primary">{c.tag}</span> : null}</p>
-                    {Array.isArray(c.table) && c.table.length > 0 && (
-                      <table className="my-2 w-full border-collapse text-xs">
-                        <tbody>
-                          {c.table.map((row, ri) => (
-                            <tr key={ri}>
-                              {row.map((cell, ci) => (
-                                <td key={ci} className={`border-b border-border-light py-1 pr-3 ${ri === 0 ? "font-semibold text-text-primary" : "text-text-secondary"}`}><MathText text={cell ?? ""} /></td>
-                              ))}
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    )}
-                    {c.note && <p className="text-xs text-text-tertiary"><MathText text={c.note} /></p>}
-                  </div>
-                ))}
-              </section>
-            )}
-
-            {codeBlocks.length > 0 && (
-              <section className="space-y-4">
-                <h2 className="text-sm font-bold text-text-primary">{STRUCTURED_LABELS.code_blocks[lk]}</h2>
-                {codeBlocks.map((b, i) => (
-                  <div key={i}>
-                    <pre className="code-block overflow-x-auto rounded-lg bg-surface-muted p-3 text-xs text-text-primary"><code>{b.code}</code></pre>
-                    {b.explanation && <p className="mt-1.5 text-xs text-text-secondary"><MathText text={b.explanation} /></p>}
-                  </div>
-                ))}
-              </section>
-            )}
-
-            {quickCheck.length > 0 && (
-              <section className="space-y-3">
-                <h2 className="text-sm font-bold text-text-primary">{STRUCTURED_LABELS.quick_check[lk]}</h2>
-                {quickCheck.map((q, i) => (
-                  <p key={i} className="text-sm leading-relaxed">
-                    <span className="font-medium text-text-primary"><MathText text={q.question ?? ""} /></span>
-                    <span className="block text-text-secondary"><MathText text={q.answer ?? ""} /></span>
-                  </p>
-                ))}
-              </section>
-            )}
-
-            {workedExamples.length > 0 && (
-              <section className="space-y-2">
-                <h2 className="text-sm font-bold text-text-primary">{STRUCTURED_LABELS.worked_examples[lk]}</h2>
-                {workedExamples.map((w, i) => {
-                  const values = ["problem", "solution", "answer", "explanation"]
-                    .map((key) => w[key])
-                    .filter((value): value is string => typeof value === "string" && value.trim().length > 0);
-                  const parts: ExamplePart[] = values.flatMap(splitExampleValue);
-                  const explicitCode = typeof w.code === "string" && w.code.trim() ? w.code.trim() : null;
-                  if (explicitCode) parts.push({ kind: "code", value: explicitCode });
-                  return (
-                    <div key={i} className="space-y-2 border-b border-border-light pb-3 last:border-b-0">
-                      {parts.map((part, partIndex) => part.kind === "code" ? (
-                        <pre key={partIndex} className="overflow-x-auto whitespace-pre-wrap rounded-lg bg-slate-100 p-3 font-mono text-xs text-slate-800">
-                          <code>{part.value}</code>
-                        </pre>
-                      ) : (
-                        <p key={partIndex} className="whitespace-pre-wrap text-sm text-text-secondary"><MathText text={part.value} /></p>
-                      ))}
-                    </div>
-                  );
-                })}
-              </section>
-            )}
-
-            {visualBlocks.map((block, i) => <VisualBlockRenderer key={i} block={block} />)}
-          </div>
-        )}
+        {SLOT_NAMES.map((name) => createPortal(
+          <LessonSlot slot={name} content={content} lang={lk} splitCode={splitExampleValue} />, slots[name], name,
+        ))}
+      </article>
       </div>
-    </div>
+    </>
   );
 }

@@ -6,9 +6,9 @@ from sqlalchemy.orm import DeclarativeBase
 from sqlalchemy import text
 from app.config import get_settings
 
-# 5 somoni a new account gets at registration (routers/auth.py _welcome_gift),
+# 10 somoni a new account gets at registration (routers/auth.py _welcome_gift),
 # and, once, every existing account whose balance was 0 (init_db).
-WELCOME_BONUS_DIRAMS = 500
+WELCOME_BONUS_DIRAMS = 1000
 
 settings = get_settings()
 
@@ -413,7 +413,7 @@ async def init_db():
         """))
 
         # One-time, on the first start after generation became paid: every
-        # existing account with an empty balance gets the same 5 somoni a new
+        # existing account with an empty balance gets the same gift a new
         # account gets, so nobody is locked out the moment billing goes on.
         # The one_time_jobs row makes it run once ever - without it, anyone
         # who later spent down to 0 would be topped up again on each restart.

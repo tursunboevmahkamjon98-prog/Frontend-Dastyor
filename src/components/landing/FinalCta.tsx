@@ -43,7 +43,7 @@ export default function FinalCta() {
           <p className="mb-8 text-base text-white/80 sm:text-lg">{t("landing.cta.subtitle")}</p>
           <Link
             href="/register"
-            className="group inline-flex items-center gap-2 rounded-xl bg-white px-8 py-3.5 text-sm font-semibold text-primary-dark shadow-[0_4px_0_0_rgba(0,0,0,0.15),0_14px_28px_-6px_rgba(0,0,0,0.3)] transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_5px_0_0_rgba(0,0,0,0.15),0_18px_32px_-6px_rgba(0,0,0,0.35)] active:translate-y-0.5 active:shadow-[0_1px_0_0_rgba(0,0,0,0.15)]"
+            className="group inline-flex items-center gap-2 rounded-xl bg-white px-8 py-3.5 text-sm font-semibold text-primary-dark shadow-[0_14px_28px_-6px_rgba(0,0,0,0.3)] transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_18px_32px_-6px_rgba(0,0,0,0.35)] active:translate-y-0.5 active:shadow-none"
           >
             {t("landing.cta.button")}
             <ArrowRight className="h-4 w-4 transition group-hover:translate-x-0.5" />

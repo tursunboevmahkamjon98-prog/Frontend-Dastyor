@@ -105,7 +105,7 @@ class Paragraph(_RLParagraph):
 
 from app.logger import get_logger
 from app.subject_theme import get_subject_accent_hex, get_subject_accent_rgb, get_subject_illustration_path
-from app import slide_decor, pptx_shapes, slide_layouts, slide_characters, deck_design
+from app import slide_decor, pptx_shapes, slide_layouts, slide_characters, deck_design, deck_styles, topic_design
 from app.konspekt_templates import get_template
 
 logger = get_logger(__name__)
@@ -1123,12 +1123,14 @@ def _pptx_visual_block(slide, top_in: float, width_in: float, block: dict, accen
             if chart.has_legend:
                 chart.legend.position = XL_LEGEND_POSITION.BOTTOM
                 chart.legend.include_in_layout = False
-                chart.legend.font.size = Pt(10)
+                chart.legend.font.size = Pt(14)
+                chart.legend.font.color.rgb = ink
 
             plot = chart.plots[0]
             plot.has_data_labels = True
-            plot.data_labels.font.size = Pt(9)
-            plot.data_labels.font.color.rgb = _TEXT_WHITE if is_pie else ink
+            plot.data_labels.font.size = Pt(16 if len(categories) <= 5 else 12)
+            plot.data_labels.font.color.rgb = (
+                (_INK if sum(accent) > 380 else _TEXT_WHITE) if is_pie else ink)
 
             if is_pie:
                 wedge_colors = _chart_color_shades(accent, len(categories))
@@ -1138,12 +1140,18 @@ def _pptx_visual_block(slide, top_in: float, width_in: float, block: dict, accen
             else:
                 series_colors = _chart_color_shades(accent, len(series_in))
                 for i, s in enumerate(plot.series):
+                    # PowerPoint takes the colour of the numbers from the series,
+                    # not from the plot: on a dark slide they stayed black.
+                    s.data_labels.show_value = True
+                    s.data_labels.font.size = Pt(16 if len(categories) <= 5 else 12)
+                    s.data_labels.font.color.rgb = ink
                     s.format.fill.solid()
                     s.format.fill.fore_color.rgb = series_colors[i]
                     if chart_kind == "line":
                         s.format.line.color.rgb = series_colors[i]
                         s.format.line.width = Pt(2.25)
-                chart.category_axis.tick_labels.font.size = Pt(10)
+                chart.category_axis.tick_labels.font.size = Pt(16 if len(categories) <= 5 else 12)
+                chart.category_axis.tick_labels.font.color.rgb = ink
                 # Every point carries its number, and a Russian PowerPoint misprints
                 # the scale (16.0 for 160), so the scale is left out.
                 chart.value_axis._element.delete_.set("val", "1")
@@ -1350,6 +1358,14 @@ def _typeset_math_pptx(prs) -> None:
                 continue
 
 
+def _slide_image(sd: dict) -> str | None:
+    image = sd.get("image")
+    if not isinstance(image, dict) or not image.get("path"):
+        return None
+    path = os.path.join(os.path.dirname(__file__), "..", str(image["path"]).lstrip("/"))
+    return path if os.path.exists(path) else None
+
+
 def build_presentation_pptx(content: dict) -> io.BytesIO:
     prs = Presentation()
     prs.slide_width = _SLIDE_W
@@ -1374,7 +1390,8 @@ def build_presentation_pptx(content: dict) -> io.BytesIO:
     _INK = theme["ink"]
     _MUTED = theme["muted"]
     _BG = theme["bg"]
-    _design = deck_design.for_theme(theme, content.get("language"))
+    _design = topic_design.apply(deck_design.for_theme(theme, content.get("language")), content)
+    _deck = topic_design.deck(_design, content)
     if _design:
         _BG = _hex_tuple(_design.bg)
         _INK = _hex_rgb(_design.ink)
@@ -1388,8 +1405,11 @@ def build_presentation_pptx(content: dict) -> io.BytesIO:
 
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     if _design:
-        deck_design.draw_cover(slide, _design, content,
-                               [str(sd.get("title") or "").strip() for sd in slides_data])
+        _agenda = [str(sd.get("title") or "").strip() for sd in slides_data]
+        if _deck:
+            deck_styles.cover(slide, _deck)
+        else:
+            deck_design.draw_cover(slide, _design, content, _agenda)
         _add_transition(slide)
     else:
         _set_slide_bg(slide, *_BG)
@@ -1523,6 +1543,16 @@ def build_presentation_pptx(content: dict) -> io.BytesIO:
 
     for i, sd in enumerate(slides_data):
         slide = prs.slides.add_slide(prs.slide_layouts[6])
+        if _deck:
+            _look_name = deck_styles.draw(
+                slide, _deck, sd, i, total_slides,
+                _kind_label(str(sd.get("kind") or "").strip().lower(), content.get("language")), _slide_image(sd))
+            if _look_name:
+                _name_slide(slide, _look_name)
+                if sd.get("speaker_notes"):
+                    slide.notes_slide.notes_text_frame.text = sd["speaker_notes"]
+                _add_transition(slide)
+                continue
         if _design:
             deck_design.paint_background(slide, _design)
         else:
@@ -1633,12 +1663,7 @@ def build_presentation_pptx(content: dict) -> io.BytesIO:
 
         slide_kind = str(sd.get("kind") or "").strip().lower()
         slide_image = sd.get("image") if isinstance(sd.get("image"), dict) else None
-        image_path = None
-        if slide_image and slide_image.get("path"):
-            candidate = os.path.join(os.path.dirname(__file__), "..",
-                                     str(slide_image["path"]).lstrip("/"))
-            if os.path.exists(candidate):
-                image_path = candidate
+        image_path = _slide_image(sd)
         _layout_used = None
         if (theme.get("subject_template") and not visual
                 and (bullets or str(sd.get("body") or "").strip())
@@ -2553,17 +2578,41 @@ _GREEK_LATEX = {
     'sqrt': '\u221a', 'approx': '\u2248', 'neq': '\u2260', 'leq': '\u2264',
     'geq': '\u2265', 'rightarrow': '\u2192', 'to': '\u2192',
 }
-_FRAC_RE = re.compile(r'\\frac\{([^{}]*)\}\{([^{}]*)\}')
+_FRAC_RE = re.compile(r'\\[dt]?frac\{([^{}]*)\}\{([^{}]*)\}')
 _SQRT_RE = re.compile(r'\\sqrt\{([^{}]*)\}')
 _SUP_RE = re.compile(r'\^\{([^{}]+)\}|\^(\w)')
 _SUB_RE = re.compile(r'_\{([^{}]+)\}|_(\w)')
-_GREEK_RE = re.compile(r'\\(' + '|'.join(sorted(_GREEK_LATEX, key=len, reverse=True)) + r')\b')
+_GREEK_RE = re.compile(r'\\(' + '|'.join(sorted(_GREEK_LATEX, key=len, reverse=True)) + r')(?![a-zA-Z])')
 _LATEX_CMD_RE = re.compile(r'\\[a-zA-Z]+')
 _DOLLAR_RE = re.compile(r'\$([^$]+)\$')
+_OVER_ARROW_RE = re.compile(r'\\x(rightarrow|leftarrow|rightleftharpoons)\s*(?:\[([^\]]*)\])?\s*\{([^{}]*)\}')
+_CE_RE = re.compile(r'\\ce\s*\{((?:[^{}]|\{[^{}]*\})*)\}')
+_OVER_ARROWS = {'rightarrow': ('\u2014', '\u2192'), 'leftarrow': ('\u2190', '\u2014'), 'rightleftharpoons': ('\u21cc', '')}
+
+
+def _over_arrow(m) -> str:
+    left, right = _OVER_ARROWS[m.group(1)]
+    label = ', '.join(p.strip() for p in (m.group(3), m.group(2)) if p and p.strip())
+    if m.group(1) == 'rightleftharpoons' or not label:
+        return f" {right if m.group(1) == 'rightarrow' else left}{f' ({label})' if label else ''} "
+    return f' {left}({label}){right} '
+
+
+def _command_to_plain(m) -> str:
+    """A sign must never vanish: "\\sin x" printed as "x" is another formula."""
+    from app.math_render import FUNCTIONS, SYMBOLS
+    name = m.group(0)[1:]
+    if name in FUNCTIONS:
+        return f' {name} '
+    return SYMBOLS.get(name, '')
 
 
 def _latex_span_to_plain(latex: str) -> str:
-    s = latex
+    from app.math_render import _ce_to_latex
+    s = _CE_RE.sub(lambda m: _ce_to_latex(m.group(1)), latex)
+    s = re.sub(r'\\(?:text|textbf|textit|mathrm|mathbf|mathit|operatorname)\s*\{([^{}]*)\}', r'\1', s)
+    s = re.sub(r'\^\s*(?:\{\s*\\circ\s*\}|\\circ(?![a-zA-Z]))', '\u00b0', s)
+    s = _OVER_ARROW_RE.sub(_over_arrow, s)
     for _ in range(3):
         s = _FRAC_RE.sub(lambda m: f'({m.group(1)}/{m.group(2)})', s)
         s = _SQRT_RE.sub(lambda m: f'\u221a({m.group(1)})', s)
@@ -2571,7 +2620,8 @@ def _latex_span_to_plain(latex: str) -> str:
     s = _SUP_RE.sub(lambda m: ''.join(_SUP_MAP.get(c, c) for c in (m.group(1) or m.group(2))), s)
     s = _SUB_RE.sub(lambda m: ''.join(_SUB_MAP.get(c, c) for c in (m.group(1) or m.group(2))), s)
     s = s.replace('{', '').replace('}', '')
-    s = _LATEX_CMD_RE.sub('', s)
+    s = _LATEX_CMD_RE.sub(_command_to_plain, s)
+    s = re.sub(r'\\([,;: !%])', lambda m: m.group(1) if m.group(1) == '%' else ' ', s)
     return re.sub(r'\s+', ' ', s).strip()
 
 
@@ -2629,6 +2679,26 @@ def _math_inline(text, size: float = 11, bg: str = "white"):
                 f'height="{asc + desc + 2 * _MATH_PAD:.1f}" '
                 f'valign="{-(desc + _MATH_PAD):.1f}"/>')
     return _MATH_SPAN.sub(repl, raw)
+
+
+def _indent_markup(line: str) -> str:
+    """A PDF paragraph drops leading spaces, and in Python they are the code."""
+    body = line.lstrip(" ")
+    return "&nbsp;" * (len(line) - len(body)) + body
+
+
+def _code_markup(code: str) -> str:
+    escaped = str(code).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    return "<br/>".join(_indent_markup(line) for line in escaped.expandtabs(4).splitlines())
+
+
+def _math_lines(text, size: float = 11) -> str:
+    """_math_inline for text that may hold a few lines of code."""
+    lines = str(text or "").expandtabs(4).splitlines()
+    if len(lines) < 2:
+        return _math_inline(text, size=size)
+    return "<br/>".join(_indent_markup(line[:len(line) - len(line.lstrip(" "))] + _math_inline(line.strip(), size=size))
+                        for line in lines)
 
 
 def _pdf_math_display(latex: str, size: float = 15, width: float = 430, bg: str = "white"):
@@ -3036,9 +3106,7 @@ def _pdf_important_note(text: str, accent_hex: str) -> Table:
 
 
 def _pdf_code_card(code: str, language: str, explanation: str, accent_hex: str) -> list:
-    escaped = (
-        code.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;').replace('\n', '<br/>')
-    )
+    escaped = _code_markup(code)
     badge_style = ParagraphStyle(
         name=f'CodeBadge_{abs(hash(code)) % 100000}', fontName=FONT_NAME_BOLD, fontSize=8,
         textColor=HexColor('#FFFFFF'),

@@ -1,167 +1,147 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Bell, Check, Loader2, Search, Users as UsersIcon, User as UserIcon } from "lucide-react";
-import { adminApi, ApiError, type AdminUserOut } from "@/lib/api";
-import { useT } from "@/lib/i18n";
+import { X } from "lucide-react";
+import { adminApi, ApiError, type AdminUserOut, type PromoBanner } from "@/lib/api";
+import { AdminPage, Confirm, FIELD, MessageLine, Panel, PRIMARY, SearchField, Tabs, type Message } from "@/components/admin/ui";
 
-const input =
-  "rounded-xl border border-border bg-white px-3 py-2 text-sm text-text-primary shadow-[inset_0_2px_3px_rgba(0,0,0,0.04)] outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/10";
-const primaryBtn =
-  "rounded-lg px-4 py-2 text-sm font-semibold disabled:pointer-events-none disabled:opacity-60 btn-3d";
+const MAX_LENGTH = 2000;
+const errorText = (err: unknown) => (err instanceof ApiError ? err.message : "Не получилось. Попробуйте ещё раз.");
 
-function card(extra = "") {
-  return `rounded-[20px] border border-border-light bg-white p-4 shadow-card sm:p-5 ${extra}`;
-}
-
-export default function AdminNotificationsPage() {
-  const t = useT();
+function Compose() {
   const [target, setTarget] = useState<"all" | "one">("all");
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<AdminUserOut[]>([]);
   const [picked, setPicked] = useState<AdminUserOut | null>(null);
   const [body, setBody] = useState("");
+  const [asking, setAsking] = useState(false);
   const [sending, setSending] = useState(false);
-  const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [message, setMessage] = useState<Message>(null);
 
   useEffect(() => {
     if (target !== "one" || picked || !query.trim()) return;
-    const handle = window.setTimeout(() => {
-      adminApi
-        .listUsers({ q: query.trim(), limit: 8 })
-        .then(setResults)
-        .catch(() => setResults([]));
+    let current = true;
+    const timer = setTimeout(() => {
+      adminApi.listUsers({ q: query.trim(), limit: 6 }).then((rows) => current && setResults(rows), () => current && setResults([]));
     }, 300);
-    return () => {
-      window.clearTimeout(handle);
-      setResults([]);
-    };
+    return () => { current = false; clearTimeout(timer); };
   }, [query, target, picked]);
 
   async function send() {
-    setMessage(null);
-    if (target === "one" && !picked) {
-      setMessage({ kind: "error", text: t("notif.selectUserError") });
-      return;
-    }
-    if (!body.trim()) return;
     setSending(true);
+    setMessage(null);
     try {
       if (target === "all") {
-        const r = await adminApi.sendNotificationToAll(body.trim());
-        setMessage({ kind: "ok", text: `${t("notif.sentToAll")} (${r.sent})` });
+        const { sent } = await adminApi.sendNotificationToAll(body.trim());
+        setMessage({ ok: true, text: `Отправлено всем пользователям: ${sent}` });
       } else if (picked) {
         await adminApi.sendNotificationToUser(picked.id, body.trim());
-        setMessage({ kind: "ok", text: `${t("notif.sentToUser")}: ${picked.full_name}` });
+        setMessage({ ok: true, text: `Отправлено: ${picked.full_name}` });
       }
       setBody("");
       setPicked(null);
       setQuery("");
     } catch (err) {
-      setMessage({ kind: "error", text: err instanceof ApiError ? err.message : t("common.error") });
+      setMessage({ ok: false, text: errorText(err) });
     } finally {
       setSending(false);
+      setAsking(false);
     }
   }
 
   return (
-    <div className="space-y-5">
-      <div className={card()}>
-        <div className="mb-4 flex items-center gap-2">
-          <div className="grid h-8 w-8 place-items-center rounded-lg bg-primary-50 text-primary">
-            <Bell size={15} />
-          </div>
-          <h1 className="text-sm font-semibold text-text-primary">{t("notif.composeTitle")}</h1>
+    <Panel title="Сообщение в колокольчик на сайте">
+      <div className="p-4">
+        <MessageLine message={message} />
+        <div className="mb-3 flex">
+          <Tabs value={target} options={[{ value: "all", label: "Всем" }, { value: "one", label: "Одному" }]} onChange={setTarget} />
         </div>
-
-        <div className="mb-4 flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => { setTarget("all"); setPicked(null); }}
-            className={`flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-sm font-medium transition ${
-              target === "all" ? "border-primary bg-primary-50 text-primary-dark" : "border-border-light bg-white text-text-secondary"
-            }`}
-          >
-            <UsersIcon size={14} /> {t("notif.targetAll")}
-          </button>
-          <button
-            type="button"
-            onClick={() => setTarget("one")}
-            className={`flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-sm font-medium transition ${
-              target === "one" ? "border-primary bg-primary-50 text-primary-dark" : "border-border-light bg-white text-text-secondary"
-            }`}
-          >
-            <UserIcon size={14} /> {t("notif.targetOne")}
-          </button>
-        </div>
-
-        {target === "one" && (
-          <div className="relative mb-4 max-w-md">
-            {picked ? (
-              <div className="flex items-center justify-between rounded-xl border border-primary/30 bg-primary-50 px-3 py-2 text-sm">
-                <span className="font-medium text-text-primary">{picked.full_name} · {picked.phone ?? picked.email}</span>
-                <button type="button" onClick={() => setPicked(null)} className="text-xs font-semibold text-primary-dark">
-                  ×
-                </button>
-              </div>
-            ) : (
-              <>
-                <div className="relative">
-                  <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-tertiary" />
-                  <input
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    placeholder={t("notif.userPlaceholder")}
-                    className={`${input} w-full pl-8`}
-                  />
-                </div>
-                {results.length > 0 && (
-                  <ul className="absolute z-10 mt-1 w-full overflow-hidden rounded-xl border border-border-light bg-white shadow-[0_8px_24px_-8px_rgba(0,0,0,0.15)]">
-                    {results.map((u) => (
-                      <li key={u.id}>
-                        <button
-                          type="button"
-                          onClick={() => { setPicked(u); setResults([]); }}
-                          className="flex w-full items-center justify-between px-3 py-2 text-left text-sm hover:bg-surface-muted"
-                        >
-                          <span className="text-text-primary">{u.full_name}</span>
-                          <span className="text-xs text-text-tertiary">{u.phone ?? u.email}</span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </>
-            )}
-          </div>
-        )}
-
-        <textarea
-          value={body}
-          onChange={(e) => setBody(e.target.value)}
-          maxLength={2000}
-          rows={4}
-          placeholder={t("notif.bodyPlaceholder")}
-          className={`${input} w-full max-w-xl`}
-        />
-        <div className="mt-3 flex flex-wrap items-center gap-3">
-          <span className="text-xs text-text-tertiary">{body.length}/2000</span>
-          <button onClick={send} disabled={sending || !body.trim()} className={primaryBtn}>
-            {sending ? (
-              <span className="flex items-center gap-1.5"><Loader2 size={14} className="animate-spin" /> {t("notif.sending")}</span>
-            ) : (
-              t("notif.send")
-            )}
-          </button>
-        </div>
-
-        {message && (
-          <p className={`mt-3 flex items-center gap-1.5 text-sm ${message.kind === "ok" ? "text-success" : "text-primary-dark"}`}>
-            {message.kind === "ok" && <Check size={14} />}
-            {message.text}
+        {target === "one" && (picked ? (
+          <p className="mb-3 flex items-center justify-between gap-2 rounded-lg bg-surface-muted py-1 pl-3 pr-1 text-sm">
+            <span className="min-w-0 truncate"><b className="font-medium">{picked.full_name}</b> · {picked.phone ?? picked.email}</span>
+            <button type="button" onClick={() => setPicked(null)} aria-label="Выбрать другого" className="grid h-8 w-8 shrink-0 place-items-center rounded-md hover:bg-white"><X className="h-4 w-4" /></button>
           </p>
-        )}
+        ) : (
+          <div className="mb-3">
+            <SearchField value={query} onChange={setQuery} placeholder="Кому: имя, телефон или email" />
+            {query.trim() && results.length > 0 && (
+              <ul className="mt-1.5 divide-y divide-border-light overflow-hidden rounded-lg border border-border-light">
+                {results.map((u) => (
+                  <li key={u.id}>
+                    <button type="button" onClick={() => setPicked(u)} className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm transition hover:bg-surface-muted">
+                      <span className="truncate">{u.full_name}</span><span className="shrink-0 text-xs text-text-tertiary">{u.phone ?? u.email}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        ))}
+        <textarea value={body} onChange={(e) => setBody(e.target.value)} maxLength={MAX_LENGTH} rows={5} placeholder="Текст сообщения" aria-label="Текст сообщения" className={FIELD} />
+        <div className="mt-2 flex items-center justify-between gap-3">
+          <span className="text-xs text-text-tertiary">{body.length}/{MAX_LENGTH}</span>
+          <button type="button" onClick={() => (target === "all" ? setAsking(true) : send())} disabled={sending || !body.trim() || (target === "one" && !picked)} className={PRIMARY}>
+            {sending ? "Отправка…" : "Отправить"}
+          </button>
+        </div>
       </div>
-    </div>
+      {asking && (
+        <Confirm title="Отправить всем?" busy={sending} action="Отправить всем" onClose={() => setAsking(false)} onConfirm={send}
+          text="Сообщение сразу получат все пользователи. Отозвать его будет нельзя." />
+      )}
+    </Panel>
+  );
+}
+
+function Banner() {
+  const [banner, setBanner] = useState<PromoBanner | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState<Message>(null);
+
+  useEffect(() => {
+    adminApi.promoBanner().then(setBanner).catch((err) => setMessage({ ok: false, text: errorText(err) }));
+  }, []);
+
+  async function save() {
+    if (!banner) return;
+    setSaving(true);
+    try {
+      setBanner(await adminApi.updatePromoBanner(banner));
+      setMessage({ ok: true, text: banner.enabled ? "Сохранено, баннер виден" : "Сохранено, баннер скрыт" });
+    } catch (err) {
+      setMessage({ ok: false, text: errorText(err) });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const fields: [keyof Omit<PromoBanner, "enabled">, string][] = [["title", "Заголовок"], ["subtitle", "Подзаголовок"], ["button_text", "Текст кнопки (можно оставить пустым)"]];
+  return (
+    <Panel title="Баннер на главной кабинета">
+      <div className="space-y-3 p-4">
+        <MessageLine message={message} />
+        {fields.map(([key, label]) => (
+          <label key={key} className="block text-sm font-medium text-text-secondary">
+            <span className="mb-1 block">{label}</span>
+            <input value={banner?.[key] ?? ""} disabled={!banner} onChange={(e) => setBanner((b) => b && { ...b, [key]: e.target.value })} className={FIELD} />
+          </label>
+        ))}
+        <div className="flex items-center justify-between gap-3 pt-1">
+          <label className="flex items-center gap-2 text-sm text-text-primary">
+            <input type="checkbox" checked={banner?.enabled ?? false} disabled={!banner} onChange={(e) => setBanner((b) => b && { ...b, enabled: e.target.checked })} className="h-4 w-4 accent-primary" />
+            Показывать
+          </label>
+          <button type="button" onClick={save} disabled={saving || !banner} className={PRIMARY}>{saving ? "Сохранение…" : "Сохранить"}</button>
+        </div>
+      </div>
+    </Panel>
+  );
+}
+
+export default function AdminMessagesPage() {
+  return (
+    <AdminPage title="Рассылка" subtitle="SMS отправляют из раздела «Пользователи»: отметьте людей галочкой.">
+      <div className="grid items-start gap-4 lg:grid-cols-2"><Compose /><Banner /></div>
+    </AdminPage>
   );
 }

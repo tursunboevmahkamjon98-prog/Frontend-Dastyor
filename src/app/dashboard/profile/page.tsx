@@ -3,113 +3,102 @@
 import { useState, FormEvent, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { LogOut, ChevronRight, X, Loader2, Camera, Trash2, ShieldCheck } from "lucide-react";
+import { ChevronRight, LogOut, X, Loader2 } from "lucide-react";
+import Art3D, { type Art } from "@/components/Art3D";
 import { useAuth } from "@/lib/auth-context";
 import { authApi, ApiError, API_ORIGIN } from "@/lib/api";
 import { LANGUAGES, LANGUAGE_LABEL_KEYS } from "@/lib/material-types";
 import { useT, useLocale } from "@/lib/i18n";
 import { localeFromAccountLanguage } from "@/lib/messages";
-import Art3D, { type Art } from "@/components/Art3D";
+import PageHeader from "@/components/dashboard/PageHeader";
 import BillingLink from "@/components/BillingLink";
 import { isStrongPassword, MIN_PASSWORD_LENGTH } from "@/lib/password";
-import SnowCorner from "@/components/winter/SnowCorner";
 
 const FIELD =
-  "w-full rounded-xl border border-border bg-white px-4 py-2.5 text-sm text-text-primary shadow-[inset_0_2px_3px_rgba(0,0,0,0.04)] outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/10";
+  "w-full rounded-xl border border-border bg-white px-4 py-2.5 text-sm text-text-primary outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/10";
+const CARD = "rounded-xl border border-border-light bg-white";
+const QUIET_BUTTON =
+  "rounded-lg border border-border bg-white px-3.5 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-surface-muted disabled:pointer-events-none disabled:opacity-60";
 const BUTTON_3D =
   "w-full rounded-xl py-2.5 text-sm font-semibold disabled:pointer-events-none disabled:opacity-60 btn-3d";
 
 export default function ProfilePage() {
   const t = useT();
+  const { locale } = useLocale();
   const { user, logout, setUser } = useAuth();
   const router = useRouter();
-  const [openModal, setOpenModal] = useState<"password" | "language" | null>(null);
+  const [passwordOpen, setPasswordOpen] = useState(false);
 
   if (!user) return null;
 
   return (
-    <div className="mx-auto max-w-xl px-4 pt-8 sm:px-6">
-      <div className="mb-6 flex flex-col items-center text-center">
-        <AvatarUploader user={user} onSaved={setUser} />
-        <h1 className="mt-3 text-xl font-bold text-text-primary">{user.full_name}</h1>
-        <p className="text-sm text-text-secondary">{user.phone ?? user.email}</p>
-        <span className="mt-2 rounded-full bg-primary-50 px-3 py-1 text-xs font-semibold text-primary-dark">
-          {t("profile.teacher")}
-        </span>
-      </div>
+    <div className="mx-auto max-w-5xl px-4 pt-6 sm:px-6 lg:px-8">
+      <PageHeader title={t("nav.profile")} />
 
-      {}
-      <BillingLink
-        className="group relative mb-6 flex items-center gap-3 rounded-2xl border border-border-light bg-white p-4 shadow-[0_3px_0_0_var(--color-border-light),0_14px_28px_-12px_rgba(220,38,38,0.1)] transition-all duration-150 hover:-translate-y-0.5 hover:shadow-[0_4px_0_0_var(--color-border-light),0_18px_32px_-12px_rgba(220,38,38,0.16)]"
-      >
-        <SnowCorner className="pointer-events-none absolute -top-2.5 -left-1 h-6 w-11" />
-        <Art3D name="hamyon" size={64} className="-my-2 h-12 w-12 sm:h-16 sm:w-16 transition group-hover:scale-110" />
-        <div className="min-w-0 flex-1">
-          <p className="text-xs text-text-tertiary">{t("billing.current")}</p>
-          <p className="whitespace-nowrap text-xl font-bold text-text-primary">
-            {user.balance_somoni.toFixed(2)} {t("nav.somoni")}
-          </p>
-        </div>
-        {}
-        <span className="shrink-0 rounded-xl px-3 py-2.5 text-xs font-semibold btn-3d">
-          {t("profile.topUp")}
-        </span>
-      </BillingLink>
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <section className={`${CARD} divide-y divide-border-light`}>
+          <Identity user={user} onSaved={setUser} />
 
-      <div className="relative mb-6 divide-y divide-border-light overflow-hidden rounded-2xl border border-border-light bg-white shadow-[0_3px_0_0_var(--color-border-light),0_14px_28px_-12px_rgba(0,0,0,0.06)]">
-        <SnowCorner className="pointer-events-none absolute top-0 left-2 z-10 h-5 w-9" />
-        <MenuRow art="qulf" label={t("profile.password")} onClick={() => setOpenModal("password")} />
-        <MenuRow art="globus" label={t("profile.language")} value={user.language} onClick={() => setOpenModal("language")} />
-      </div>
+          <SettingRow art="qulf" label={t("profile.password")}>
+            <button type="button" onClick={() => setPasswordOpen(true)} className={QUIET_BUTTON}>
+              {t("profile.changePassword")}
+            </button>
+          </SettingRow>
 
-      {}
-      {user.role === "admin" && (
-        <Link
-          href="/admin"
-          className="relative mb-6 flex w-full items-center gap-3 rounded-2xl border border-primary/20 bg-primary-50 p-4 shadow-[0_3px_0_0_rgba(220,38,38,0.15)] transition-all duration-150 hover:-translate-y-0.5"
-        >
-          <SnowCorner className="pointer-events-none absolute -top-2 -left-1 h-5 w-9" />
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg btn-3d btn-3d-sm">
-            <ShieldCheck className="h-4 w-4" />
+          <SettingRow art="globus" label={t("profile.language")} hint={t("profile.languageHint")}>
+            <LanguagePicker current={user.language} onSaved={setUser} />
+          </SettingRow>
+
+          {user.role === "admin" && (
+            <Link href="/admin" className="flex items-center gap-4 px-5 py-4 text-sm font-medium text-text-primary transition-colors hover:bg-surface-muted">
+              <span className="flex-1">{t("profile.adminPanel")}</span>
+              <ChevronRight className="h-4 w-4 text-text-tertiary" />
+            </Link>
+          )}
+        </section>
+
+        <aside className="space-y-4">
+          <div className={`${CARD} p-5`}>
+            <p className="text-sm text-text-secondary">{t("billing.current")}</p>
+            <p className="mt-1 whitespace-nowrap text-3xl font-semibold tracking-tight tabular-nums text-text-primary">
+              {user.balance_somoni.toFixed(2)}{" "}
+              <span className="text-base font-medium text-text-secondary">{t("nav.somoni")}</span>
+            </p>
+            <BillingLink className="mt-4 block rounded-lg px-4 py-2.5 text-center text-sm font-semibold btn-3d">
+              {t("profile.topUp")}
+            </BillingLink>
           </div>
-          <span className="flex-1 text-left text-sm font-semibold text-primary-dark">{t("profile.adminPanel")}</span>
-          <ChevronRight className="h-4 w-4 text-primary-dark" />
-        </Link>
-      )}
 
-      <button
-        onClick={() => {
-          logout();
-          router.push("/login");
-        }}
-        className="relative flex w-full items-center justify-center gap-2 rounded-xl border border-primary/25 bg-white py-3 text-sm font-semibold text-primary shadow-[0_3px_0_0_var(--color-primary-50)] transition-all duration-150 hover:-translate-y-0.5 hover:bg-primary-50"
-      >
-        <SnowCorner className="pointer-events-none absolute -top-2 -left-1 h-5 w-9" />
-        <LogOut className="h-4 w-4" />
-        {t("profile.logout")}
-      </button>
+          <button
+            type="button"
+            onClick={() => {
+              logout();
+              router.push("/login");
+            }}
+            className={`${QUIET_BUTTON} flex w-full items-center justify-center gap-2 py-2.5`}
+          >
+            <LogOut className="h-4 w-4 text-text-tertiary" />
+            {t("profile.logout")}
+          </button>
 
-      {}
-      <p className="mt-6 text-center text-xs text-text-tertiary">
-        <Link href="/terms" className="underline hover:text-primary">
-          {t("register.terms")}
-        </Link>
-        {"  ·  "}
-        <Link href="/privacy" className="underline hover:text-primary">
-          {t("register.privacy")}
-        </Link>
-      </p>
+          <p className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-text-tertiary">
+            <Link href="/terms" className="first-letter:uppercase hover:text-text-primary hover:underline">
+              {t("register.terms")}
+            </Link>
+            <Link href="/privacy" className="first-letter:uppercase hover:text-text-primary hover:underline">
+              {locale === "ru" ? "Политика конфиденциальности" : t("register.privacy")}
+            </Link>
+          </p>
+        </aside>
+      </div>
 
-      {openModal === "password" && <PasswordModal onClose={() => setOpenModal(null)} />}
-      {openModal === "language" && (
-        <LanguageModal current={user.language} onClose={() => setOpenModal(null)} onSaved={setUser} />
-      )}
+      {passwordOpen && <PasswordModal onClose={() => setPasswordOpen(false)} />}
     </div>
   );
 }
 
 
-function AvatarUploader({
+function Identity({
   user,
   onSaved,
 }: {
@@ -159,75 +148,62 @@ function AvatarUploader({
   }
 
   return (
-    <div className="flex flex-col items-center">
-      <div className="relative h-24 w-24">
-        <SnowCorner className="pointer-events-none absolute -top-1.5 left-1 z-10 h-5 w-9" />
-        <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-full bg-primary-50 text-2xl font-bold text-primary-dark shadow-[0_3px_0_0_var(--color-border-light),0_14px_28px_-12px_rgba(220,38,38,0.2)]">
-          {src ? (
-            
-            
-            
-            <img src={src} alt="" className="h-full w-full object-cover" />
-          ) : (
-            initials || "?"
-          )}
-        </div>
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-3 p-5">
+      <div className="relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-surface-muted text-xl font-semibold text-text-secondary">
+        {src ? <img src={src} alt="" className="h-full w-full object-cover" /> : initials || "?"}
         {busy && (
-          <div className="absolute inset-0 flex items-center justify-center rounded-full bg-black/40">
+          <div className="absolute inset-0 flex items-center justify-center bg-black/40">
             <Loader2 className="h-5 w-5 animate-spin text-white" />
           </div>
         )}
-        <button
-          type="button"
-          onClick={() => fileInputRef.current?.click()}
-          disabled={busy}
-          aria-label={t("profile.changePhoto")}
-          className="absolute -bottom-1 -right-1 flex h-8 w-8 items-center justify-center rounded-full border-2 border-white disabled:pointer-events-none disabled:opacity-60 btn-3d btn-3d-sm"
-        >
-          <Camera className="h-3.5 w-3.5" />
-        </button>
-        {src && !busy && (
+      </div>
+      <div className="min-w-0 flex-1 basis-40">
+        <h2 className="break-words text-lg font-semibold leading-snug text-text-primary">{user.full_name}</h2>
+        <p className="break-words text-sm text-text-secondary">{user.phone ?? user.email}</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {src && (
           <button
             type="button"
             onClick={onRemove}
-            aria-label={t("profile.removePhoto")}
-            className="absolute -bottom-1 -left-1 flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-white text-text-tertiary shadow-[0_2px_0_0_var(--color-border-light)] transition-all duration-150 hover:-translate-y-0.5 hover:text-primary"
+            disabled={busy}
+            className="rounded-lg px-3 py-2 text-sm text-text-secondary transition-colors hover:bg-surface-muted disabled:pointer-events-none disabled:opacity-60"
           >
-            <Trash2 className="h-3.5 w-3.5" />
+            {t("profile.removePhoto")}
           </button>
         )}
+        <button type="button" onClick={() => fileInputRef.current?.click()} disabled={busy} className={QUIET_BUTTON}>
+          {t("profile.changePhoto")}
+        </button>
         <input ref={fileInputRef} type="file" accept=".jpg,.jpeg,.png,.webp" className="hidden" onChange={onFileChange} />
       </div>
-      {error && <p className="mt-2 text-xs text-primary-dark">{error}</p>}
+      {error && <p role="alert" className="w-full text-sm text-primary-dark">{error}</p>}
     </div>
   );
 }
 
-function MenuRow({
-  art,
-  label,
-  value,
-  onClick,
-}: {
+function SettingRow({ art, label, hint, children }: {
   art: Art;
   label: string;
-  value?: string;
-  onClick: () => void;
+  hint?: string;
+  children: React.ReactNode;
 }) {
   return (
-    <button onClick={onClick} className="flex w-full items-center gap-3 p-4 text-left transition hover:bg-surface-muted">
-      <Art3D name={art} size={40} className="-my-1" />
-      <span className="flex-1 text-sm font-medium text-text-primary">{label}</span>
-      {value && <span className="text-xs text-text-tertiary">{value}</span>}
-      <ChevronRight className="h-4 w-4 text-text-tertiary" />
-    </button>
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4">
+      <Art3D name={art} size={32} />
+      <div className={`min-w-0 flex-1 ${hint ? "basis-40" : "basis-16"}`}>
+        <p className="text-sm font-medium text-text-primary">{label}</p>
+        {hint && <p className="mt-0.5 text-xs leading-5 text-text-tertiary">{hint}</p>}
+      </div>
+      {children}
+    </div>
   );
 }
 
 function ModalShell({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   return (
     <div className="fixed inset-0 z-30 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4">
-      <div className="w-full max-w-sm rounded-t-3xl bg-white p-6 shadow-[0_4px_0_0_var(--color-border-light),0_24px_48px_-16px_rgba(0,0,0,0.2)] sm:rounded-3xl">
+      <div className="w-full max-w-sm rounded-t-3xl bg-white p-6 sm:rounded-xl">
         <div className="mb-5 flex items-center justify-between">
           <h2 className="text-lg font-bold text-text-primary">{title}</h2>
           <button onClick={onClose} className="text-text-tertiary">
@@ -295,55 +271,53 @@ function PasswordModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-function LanguageModal({
+function LanguagePicker({
   current,
-  onClose,
   onSaved,
 }: {
   current: string;
-  onClose: () => void;
   onSaved: (u: import("@/lib/api").UserOut) => void;
 }) {
   const t = useT();
-  
-  
-  
-  
   const { setLocale } = useLocale();
   const [saving, setSaving] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
 
   async function pick(lang: string) {
+    if (lang === current) return;
+    setFailed(false);
     setSaving(lang);
     try {
-      const updated = await authApi.updateMe({ language: lang });
-      onSaved(updated);
+      onSaved(await authApi.updateMe({ language: lang }));
       setLocale(localeFromAccountLanguage(lang));
-      onClose();
+    } catch {
+      setFailed(true);
     } finally {
       setSaving(null);
     }
   }
 
   return (
-    <ModalShell title={t("profile.materialLanguage")} onClose={onClose}>
-      <p className="mb-3 text-xs text-text-tertiary">{t("profile.languageHint")}</p>
-      <div className="space-y-2">
+    <div className="w-full sm:w-auto">
+      <div role="group" aria-label={t("profile.language")} className="flex rounded-lg bg-surface-muted p-1">
         {LANGUAGES.map((lang) => (
           <button
             key={lang}
+            type="button"
+            aria-pressed={current === lang}
             onClick={() => pick(lang)}
             disabled={saving !== null}
-            className={`flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left text-sm font-medium transition-all duration-150 ${
+            className={`flex-1 whitespace-nowrap rounded-md px-1.5 py-1.5 text-[13px] transition-colors min-[380px]:px-3 min-[380px]:text-sm ${
               current === lang
-                ? "border-primary btn-3d"
-                : "border-border bg-white text-text-primary hover:-translate-y-0.5"
-            }`}
+                ? "bg-white font-medium text-text-primary shadow-sm"
+                : "text-text-secondary hover:text-text-primary"
+            } ${saving === lang ? "opacity-50" : ""}`}
           >
             {LANGUAGE_LABEL_KEYS[lang] ? t(LANGUAGE_LABEL_KEYS[lang]) : lang}
-            {saving === lang && <Loader2 className="h-4 w-4 animate-spin" />}
           </button>
         ))}
       </div>
-    </ModalShell>
+      {failed && <p role="alert" className="mt-2 text-xs text-primary-dark">{t("common.error")}</p>}
+    </div>
   );
 }

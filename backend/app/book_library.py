@@ -22,6 +22,7 @@ from pathlib import Path
 
 from app import book_library_assemble, book_sources
 from app.config import get_settings
+from app.diagnostics import release_memory
 from app.document_extract import extract_source_text
 from app.logger import get_logger
 
@@ -576,6 +577,34 @@ def _load_seed_extraction(book_id: str) -> dict | None:
         return None
 
 
+# Refusals that depend only on the file and our limits, so asking again is
+# pointless. Anything about OCR itself may pass next time and is not here.
+_PERMANENT_REFUSALS = {"too_many_scanned_pages", "page_limit", "file_too_large", "encrypted_pdf"}
+
+
+def _refusal_key(source_mtime: float) -> list:
+    return [source_mtime, book_sources.MAX_LIBRARY_BYTES, book_sources.MAX_LIBRARY_PAGES,
+            book_sources.MAX_LIBRARY_OCR_PAGES]
+
+
+def _raise_known_refusal(book_id: str, source_mtime: float) -> None:
+    try:
+        known = json.loads((_EXTRACTION_CACHE_DIR / f"{book_id}.refused").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    if known.get("key") == _refusal_key(source_mtime):
+        raise book_sources.BookError(known["code"])
+
+
+def _store_refusal(book_id: str, source_mtime: float, code: str) -> None:
+    try:
+        _EXTRACTION_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        (_EXTRACTION_CACHE_DIR / f"{book_id}.refused").write_text(
+            json.dumps({"key": _refusal_key(source_mtime), "code": code}), encoding="utf-8")
+    except OSError:
+        pass  # only an optimization, like the cache above
+
+
 def extract(book_id: str) -> dict:
     _, path = _record(book_id)
     try:
@@ -589,6 +618,16 @@ def extract(book_id: str) -> dict:
     if seeded is not None:
         _store_cached_extraction(book_id, source_mtime, seeded)
         return seeded
+    _raise_known_refusal(book_id, source_mtime)
+    try:
+        return _extract_file(book_id, path, source_mtime)
+    except book_sources.BookError as exc:
+        if str(exc) in _PERMANENT_REFUSALS:
+            _store_refusal(book_id, source_mtime, str(exc))
+        raise
+
+
+def _extract_file(book_id: str, path: Path, source_mtime: float) -> dict:
     try:
         raw = path.read_bytes()
     except OSError as exc:
@@ -634,4 +673,5 @@ async def warm_cache_in_background() -> None:
         except Exception as exc:
             failed += 1
             logger.warning(f"book cache warm-up: failed on {record['relative_path']}: {exc}")
+    await asyncio.to_thread(release_memory)  # whole PDFs were in memory
     logger.info(f"book cache warm-up: done, {ok} ok, {failed} failed out of {len(books)}")

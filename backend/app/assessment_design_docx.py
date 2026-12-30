@@ -38,11 +38,11 @@ def _answer_lines(doc, count: int = 3) -> None:
     _para(doc, after=2)
 
 
-def _start(content: dict, tag: str, count_label: str, count: int, s: _Style):
+def _start(content: dict, tag: str, count_label: str, count: int, s: _Style, doc=None):
     language = _language(content)
     w = _words(language)
     ui = _test_ui(language)
-    doc = new_doc(content, s)
+    doc = doc or new_doc(content, s)
     grade = str(content.get('grade') or '')
     header(doc, tag, {'title': content.get('title'), 'subtitle': content.get('description')}, [
         (w['subject'], _display_subject(str(content.get('subject') or ''), language)),
@@ -60,11 +60,8 @@ def _start(content: dict, tag: str, count_label: str, count: int, s: _Style):
     return doc, ui
 
 
-def build_test(content: dict) -> io.BytesIO:
-    s = _Style('general', _language(content))
-    tags = _TAGS.get(_language(content), _TAGS['Русский'])
-    questions = [q for q in (content.get('questions') or []) if isinstance(q, dict)]
-    doc, ui = _start(content, tags['test'], tags['questions'], len(questions), s)
+def question_body(doc, questions: list, ui: dict, s: _Style) -> None:
+    """The questions themselves, without header and key."""
     accent = _rgb(s.accent)
     _run(_para(doc, after=8, before=4), ui['hint'], s, s.size - 1.5, False, MUTED)
 
@@ -93,6 +90,14 @@ def build_test(content: dict) -> io.BytesIO:
 
     _run(_para(doc, before=12), f"{ui['total']}: {len(questions)}  ·  {ui['max_score']}: {len(questions)}",
          s, s.size - 1.5, False, MUTED)
+
+
+def build_test(content: dict) -> io.BytesIO:
+    s = _Style('general', _language(content))
+    tags = _TAGS.get(_language(content), _TAGS['Русский'])
+    questions = [q for q in (content.get('questions') or []) if isinstance(q, dict)]
+    doc, ui = _start(content, tags['test'], tags['questions'], len(questions), s)
+    question_body(doc, questions, ui, s)
 
     if questions:
         doc.add_page_break()

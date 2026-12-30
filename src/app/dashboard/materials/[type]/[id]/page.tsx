@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, Bookmark, Copy, Download, Trash2, Loader2, RefreshCw, Pencil, Play, Send, Sparkles, X, Undo2, Redo2, Bold, Italic, Underline, Strikethrough, MoreHorizontal, Sigma, AlignLeft, Printer, Table2 } from "lucide-react";
+import { ArrowLeft, Bookmark, Copy, Download, Trash2, Loader2, RefreshCw, Pencil, Play, Send, Sparkles, Printer } from "lucide-react";
+import VariantsButton from "@/components/dashboard/VariantsButton";
 import { materialsApi, downloadMaterial, MaterialOut, MaterialType, ApiError } from "@/lib/api";
 import PdfPreview from "@/components/PdfPreview";
 import { useT } from "@/lib/i18n";
@@ -221,8 +222,8 @@ export default function MaterialViewerPage() {
   }
 
   async function copyDocumentText() {
-    const text = document.querySelector<HTMLElement>(".prose-doc, .test-workspace__paper, .practical-workspace__paper")?.innerText?.trim();
-    if (text) await navigator.clipboard?.writeText(text);
+    const text = document.querySelector<HTMLElement>(".document-sheet__body, .test-workspace__paper, .practical-workspace__paper")?.innerText?.trim();
+    if (text) await navigator.clipboard?.writeText(type === "konspekt" || type === "lektsiya" ? `${item?.title ?? ""}\n\n${text}` : text);
   }
 
   async function handleDownload(format: "docx" | "pptx" | "pdf" | "txt") {
@@ -263,59 +264,47 @@ export default function MaterialViewerPage() {
   if (type === "konspekt" || type === "lektsiya") {
     return (
       <div className="document-workspace">
-        <header className="document-workspace__topbar">
-          <button type="button" onClick={() => router.back()} className="document-workspace__icon" aria-label={t("material.back")}>
-            <ArrowLeft className="h-4 w-4" />
-          </button>
-          <div className="document-workspace__title">
-            <span>{item.title}</span>
-            <small>{item.subject} · {item.grade}</small>
-          </div>
-          <div className="document-workspace__actions">
-            <button type="button" onClick={handleToggleFavorite} className={`document-workspace__icon ${item.is_favorite ? "is-active" : ""}`} aria-label="Favorite">
-              <Bookmark className="h-4 w-4" />
-            </button>
-            <button type="button" onClick={() => void copyDocumentText()} className="document-workspace__icon" aria-label={t("common.copy")}>
-              <Copy className="h-4 w-4" />
-            </button>
-            <button type="button" onClick={() => window.print()} className="document-workspace__icon" aria-label="Print">
-              <span className="text-xs font-semibold">Print</span>
-            </button>
-            <button type="button" onClick={() => void handleDownload("docx")} disabled={downloading !== null} className="document-workspace__export">
-              {downloading === "docx" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-              Export
-            </button>
-            <button type="button" onClick={() => router.back()} className="document-workspace__icon" aria-label={t("common.close")}>
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        </header>
-        <main className="document-workspace__canvas">
-          <DocumentEditor
-            content={content}
-            editable
-            onSave={handleDocumentSave}
-            isFavorite={item.is_favorite}
-            onToggleFavorite={handleToggleFavorite}
-            showHeader={false}
-          />
-        </main>
-        <section className="border-t border-border-light bg-white px-4 py-3 shadow-[0_-8px_24px_-20px_rgba(15,23,42,0.35)]">
-          <div className="mx-auto max-w-5xl">
-            <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-text-secondary">
-              <Sparkles className="h-3.5 w-3.5 text-primary" />
-              {typeof content.language === "string" && content.language === "Таджикский"
-                ? "Такмили AI"
-                : typeof content.language === "string" && content.language === "Английский"
-                  ? "AI refinement"
-                  : "Улучшение с AI"}
-            </div>
-            <div className="mb-2 flex flex-wrap gap-1.5">
+        <DocumentEditor
+          content={content}
+          editable
+          onSave={handleDocumentSave}
+          meta={[item.subject, item.grade]}
+          renderHeader={(controls) => (
+            <header className="document-workspace__topbar">
+              <button type="button" onClick={() => router.back()} className="document-workspace__icon" title={t("material.back")} aria-label={t("material.back")}>
+                <ArrowLeft className="h-4 w-4" />
+              </button>
+              <div className="document-workspace__title"><span>{item.title}</span></div>
+              <div className="document-workspace__actions">
+                {controls}
+                <button type="button" onClick={handleToggleFavorite} className={`document-workspace__icon is-optional ${item.is_favorite ? "is-active" : ""}`} aria-pressed={Boolean(item.is_favorite)} title={t("material.favorite")} aria-label={t("material.favorite")}>
+                  <Bookmark className="h-4 w-4" fill={item.is_favorite ? "currentColor" : "none"} />
+                </button>
+                <button type="button" onClick={() => void copyDocumentText()} className="document-workspace__icon is-optional" title={t("common.copy")} aria-label={t("common.copy")}>
+                  <Copy className="h-4 w-4" />
+                </button>
+                <button type="button" onClick={() => window.print()} className="document-workspace__icon is-optional" title={t("material.print")} aria-label={t("material.print")}>
+                  <Printer className="h-4 w-4" />
+                </button>
+                {(["docx", "pdf"] as const).map((f) => (
+                  <button key={f} type="button" onClick={() => void handleDownload(f)} disabled={downloading !== null} className="document-workspace__export">
+                    {downloading === f ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+                    {f === "docx" ? "Word" : "PDF"}
+                  </button>
+                ))}
+              </div>
+            </header>
+          )}
+        />
+        <section className="document-ai">
+          <div className="document-ai__inner">
+            <div className="document-ai__chips">
               {quickEditOptions(typeof content.language === "string" ? content.language : "Русский").map((action) => (
                 <button
                   key={action}
                   type="button"
                   disabled={chatSubmitting}
+                  onMouseDown={(event) => event.preventDefault()}
                   onClick={() => void handleChatEdit(action)}
                   className="rounded-full border border-border-light bg-surface-muted px-3 py-1.5 text-xs font-medium text-text-secondary transition hover:border-primary/30 hover:bg-primary-50 hover:text-primary disabled:pointer-events-none disabled:opacity-50"
                 >
@@ -325,13 +314,15 @@ export default function MaterialViewerPage() {
             </div>
             {chatError && <p className="mb-2 text-xs text-primary-dark">{chatError}</p>}
             <form
-              className="flex items-center gap-2 rounded-xl border border-border-light px-3 py-2"
+              className="document-ai__form"
               onSubmit={(event) => {
                 event.preventDefault();
                 void handleChatEdit(chatInstruction);
               }}
             >
+              <Sparkles className="h-4 w-4 shrink-0 text-primary" aria-hidden />
               <input
+                aria-label={t("material.improve")}
                 value={chatInstruction}
                 onChange={(event) => setChatInstruction(event.target.value)}
                 disabled={chatSubmitting}
@@ -342,7 +333,7 @@ export default function MaterialViewerPage() {
                 type="submit"
                 disabled={chatSubmitting || !chatInstruction.trim()}
                 className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg disabled:pointer-events-none disabled:opacity-40 btn-3d btn-3d-sm"
-                aria-label="Send"
+                aria-label={t("material.improve")}
               >
                 {chatSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
               </button>
@@ -359,14 +350,13 @@ export default function MaterialViewerPage() {
         item={item}
         content={content}
         onBack={() => router.back()}
-        onClose={() => router.back()}
         onToggleFavorite={handleToggleFavorite}
         onCopy={() => void copyDocumentText()}
         onPrint={() => window.print()}
         onEdit={() => router.push(`/dashboard/tests/${id}/edit`)}
-        onDownload={() => void handleDownload("pdf")}
+        onDownload={(format) => void handleDownload(format)}
         onDelete={() => void handleDelete()}
-        downloading={downloading === "pdf"}
+        downloading={downloading as "docx" | "pdf" | null}
       />
     );
   }
@@ -377,13 +367,12 @@ export default function MaterialViewerPage() {
         item={item}
         content={content}
         onBack={() => router.back()}
-        onClose={() => router.back()}
         onToggleFavorite={handleToggleFavorite}
         onCopy={() => void copyDocumentText()}
         onPrint={() => window.print()}
-        onDownload={() => void handleDownload("pdf")}
+        onDownload={(format) => void handleDownload(format)}
         onDelete={() => void handleDelete()}
-        downloading={downloading === "pdf"}
+        downloading={downloading as "docx" | "pdf" | null}
         chatInstruction={chatInstruction}
         setChatInstruction={setChatInstruction}
         chatSubmitting={chatSubmitting}
@@ -546,7 +535,6 @@ function PracticalWorkspace({
   item,
   content,
   onBack,
-  onClose,
   onToggleFavorite,
   onCopy,
   onPrint,
@@ -562,13 +550,12 @@ function PracticalWorkspace({
   item: MaterialOut;
   content: Record<string, unknown>;
   onBack: () => void;
-  onClose: () => void;
   onToggleFavorite: () => void;
   onCopy: () => void;
   onPrint: () => void;
-  onDownload: () => void;
+  onDownload: (format: "docx" | "pdf") => void;
   onDelete: () => void;
-  downloading: boolean;
+  downloading: "docx" | "pdf" | null;
   chatInstruction: string;
   setChatInstruction: (value: string) => void;
   chatSubmitting: boolean;
@@ -627,27 +614,28 @@ function PracticalWorkspace({
   return (
     <div className="test-workspace practical-workspace">
       <header className="test-workspace__topbar">
-        <button type="button" onClick={onBack} className="test-workspace__icon" aria-label="Back"><ArrowLeft className="h-4 w-4" /></button>
+        <button type="button" onClick={onBack} className="test-workspace__icon" title={t("material.back")} aria-label={t("material.back")}><ArrowLeft className="h-4 w-4" /></button>
         <div className="test-workspace__title">
           <span>{item.title}</span>
           <small>{item.subject} · {item.grade}</small>
         </div>
         <div className="test-workspace__actions">
-          <button type="button" onClick={onToggleFavorite} className={`test-workspace__icon ${item.is_favorite ? "is-active" : ""}`} aria-label="Favorite"><Bookmark className="h-4 w-4" /></button>
-          <button type="button" onClick={onPrint} className="test-workspace__icon" aria-label="Print"><Printer className="h-4 w-4" /></button>
-          <button type="button" onClick={onCopy} className="test-workspace__icon" aria-label="Copy"><Copy className="h-4 w-4" /></button>
-          <button type="button" onClick={onDownload} disabled={downloading} className="test-workspace__export" aria-label="Export">
-            {downloading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />} Export
-          </button>
-          <button type="button" onClick={onDelete} className="test-workspace__icon" aria-label="Delete"><Trash2 className="h-4 w-4" /></button>
-          <button type="button" onClick={onClose} className="test-workspace__icon" aria-label="Close"><X className="h-4 w-4" /></button>
+          <button type="button" onClick={onToggleFavorite} className={`test-workspace__icon ${item.is_favorite ? "is-active" : ""}`} title={t("material.favorite")} aria-label={t("material.favorite")}><Bookmark className="h-4 w-4" /></button>
+          <button type="button" onClick={onPrint} className="test-workspace__icon" title={t("material.print")} aria-label={t("material.print")}><Printer className="h-4 w-4" /></button>
+          <button type="button" onClick={onCopy} className="test-workspace__icon" title={t("common.copy")} aria-label={t("common.copy")}><Copy className="h-4 w-4" /></button>
+          {(["docx", "pdf"] as const).map((f) => (
+            <button key={f} type="button" onClick={() => onDownload(f)} disabled={downloading !== null} className="test-workspace__export" aria-label={`Export .${f}`}>
+              {downloading === f ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />} {f === "docx" ? "Word" : "PDF"}
+            </button>
+          ))}
+          <button type="button" onClick={onDelete} className="test-workspace__icon" title={t("materials.delete")} aria-label={t("materials.delete")}><Trash2 className="h-4 w-4" /></button>
         </div>
       </header>
 
       <main className="test-workspace__canvas">
         <div className="test-workspace__pager">
           <button type="button" onClick={() => setPage((current) => Math.max(0, current - 1))} disabled={page === 0} aria-label="Previous page">‹</button>
-          <span>{page + 1} of {pageCount}</span>
+          <span>{page + 1} / {pageCount}</span>
           <button type="button" onClick={() => setPage((current) => Math.min(pageCount - 1, current + 1))} disabled={page >= pageCount - 1} aria-label="Next page">›</button>
         </div>
         <article className="test-workspace__paper practical-workspace__paper">
@@ -744,7 +732,6 @@ function TestWorkspace({
   item,
   content,
   onBack,
-  onClose,
   onToggleFavorite,
   onCopy,
   onPrint,
@@ -756,15 +743,15 @@ function TestWorkspace({
   item: MaterialOut;
   content: Record<string, unknown>;
   onBack: () => void;
-  onClose: () => void;
   onToggleFavorite: () => void;
   onCopy: () => void;
   onPrint: () => void;
   onEdit: () => void;
-  onDownload: () => void;
+  onDownload: (format: "docx" | "pdf") => void;
   onDelete: () => void;
-  downloading: boolean;
+  downloading: "docx" | "pdf" | null;
 }) {
+  const t = useT();
   const questions = Array.isArray(content.questions) ? (content.questions as Question[]) : [];
   const pageSize = 5;
   const pageCount = Math.max(1, Math.ceil(questions.length / pageSize));
@@ -782,47 +769,32 @@ function TestWorkspace({
   return (
     <div className="test-workspace">
       <header className="test-workspace__topbar">
-        <button type="button" onClick={onBack} className="test-workspace__icon" aria-label="Back"><ArrowLeft className="h-4 w-4" /></button>
+        <button type="button" onClick={onBack} className="test-workspace__icon" title={t("material.back")} aria-label={t("material.back")}><ArrowLeft className="h-4 w-4" /></button>
         <div className="test-workspace__title">
           <span>{item.title}</span>
           <small>{item.subject} · {item.grade}</small>
         </div>
         <div className="test-workspace__actions">
-          <button type="button" onClick={onToggleFavorite} className={`test-workspace__icon ${item.is_favorite ? "is-active" : ""}`} aria-label="Favorite"><Bookmark className="h-4 w-4" /></button>
-          <button type="button" onClick={onPrint} className="test-workspace__icon" aria-label="Print"><Printer className="h-4 w-4" /></button>
-          <button type="button" onClick={onCopy} className="test-workspace__icon" aria-label="Copy"><Copy className="h-4 w-4" /></button>
-          <button type="button" onClick={onEdit} className="test-workspace__icon" aria-label="Edit"><Pencil className="h-4 w-4" /></button>
-          <button type="button" onClick={onDownload} disabled={downloading} className="test-workspace__export" aria-label="Export">
-            {downloading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />} Export
-          </button>
-          <button type="button" onClick={onDelete} className="test-workspace__icon" aria-label="Delete"><Trash2 className="h-4 w-4" /></button>
-          <button type="button" onClick={onClose} className="test-workspace__icon" aria-label="Close"><X className="h-4 w-4" /></button>
+          <button type="button" onClick={onToggleFavorite} className={`test-workspace__icon ${item.is_favorite ? "is-active" : ""}`} title={t("material.favorite")} aria-label={t("material.favorite")}><Bookmark className="h-4 w-4" /></button>
+          <button type="button" onClick={onPrint} className="test-workspace__icon" title={t("material.print")} aria-label={t("material.print")}><Printer className="h-4 w-4" /></button>
+          <button type="button" onClick={onCopy} className="test-workspace__icon" title={t("common.copy")} aria-label={t("common.copy")}><Copy className="h-4 w-4" /></button>
+          <button type="button" onClick={onEdit} className="test-workspace__icon" title={t("material.edit")} aria-label={t("material.edit")}><Pencil className="h-4 w-4" /></button>
+          {questions.length > 0 && (
+            <VariantsButton content={{ subject: item.subject, grade: item.grade, title: item.title, ...content }} title={item.title} className="test-workspace__export" />
+          )}
+          {(["docx", "pdf"] as const).map((f) => (
+            <button key={f} type="button" onClick={() => onDownload(f)} disabled={downloading !== null} className="test-workspace__export" aria-label={`Export .${f}`}>
+              {downloading === f ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />} {f === "docx" ? "Word" : "PDF"}
+            </button>
+          ))}
+          <button type="button" onClick={onDelete} className="test-workspace__icon" title={t("materials.delete")} aria-label={t("materials.delete")}><Trash2 className="h-4 w-4" /></button>
         </div>
       </header>
-
-      <div className="test-workspace__toolbar" aria-label="Document toolbar">
-        <ToolbarIcon icon={<Undo2 className="h-4 w-4" />} label="Undo" />
-        <ToolbarIcon icon={<Redo2 className="h-4 w-4" />} label="Redo" />
-        <span className="test-workspace__divider" />
-        <span className="test-workspace__select">Paragraph⌄</span>
-        <span className="test-workspace__select">Arial⌄</span>
-        <span className="test-workspace__font-size">11</span>
-        <span className="test-workspace__divider" />
-        <ToolbarIcon icon={<Bold className="h-4 w-4" />} label="Bold" />
-        <ToolbarIcon icon={<Italic className="h-4 w-4" />} label="Italic" />
-        <ToolbarIcon icon={<Underline className="h-4 w-4" />} label="Underline" />
-        <ToolbarIcon icon={<Strikethrough className="h-4 w-4" />} label="Strikethrough" />
-        <ToolbarIcon icon={<MoreHorizontal className="h-4 w-4" />} label="More" />
-        <span className="test-workspace__divider" />
-        <ToolbarIcon icon={<Sigma className="h-4 w-4" />} label="Formula" />
-        <ToolbarIcon icon={<AlignLeft className="h-4 w-4" />} label="Align" />
-        <ToolbarIcon icon={<Table2 className="h-4 w-4" />} label="Table" />
-      </div>
 
       <main className="test-workspace__canvas">
         <div className="test-workspace__pager">
           <button type="button" onClick={() => setPage((current) => Math.max(0, current - 1))} disabled={page === 0} aria-label="Previous page">‹</button>
-          <span>{page + 1} of {pageCount}</span>
+          <span>{page + 1} / {pageCount}</span>
           <button type="button" onClick={() => setPage((current) => Math.min(pageCount - 1, current + 1))} disabled={page >= pageCount - 1} aria-label="Next page">›</button>
         </div>
         <article className="test-workspace__paper">
@@ -855,10 +827,6 @@ function TestWorkspace({
       </main>
     </div>
   );
-}
-
-function ToolbarIcon({ icon, label }: { icon: ReactNode; label: string }) {
-  return <button type="button" className="test-workspace__toolbar-button" aria-label={label}>{icon}</button>;
 }
 
 function PresentationBody({

@@ -171,6 +171,11 @@ def _callout(ctx, sd, x, y, w) -> float:
 
 
 
+def _short(bullets, limit: int) -> bool:
+    """Whether every phrase fits the layout's boxes; long ones go to a roomier layout."""
+    return all(len(b) <= limit for b in bullets)
+
+
 def _hero(ctx, sd) -> bool:
     body = _clean(sd.get("body"))
     bullets = _strings(sd.get("bullet_points"))
@@ -199,7 +204,7 @@ def _hero(ctx, sd) -> bool:
 
 def _central(ctx, sd) -> bool:
     bullets = _strings(sd.get("bullet_points"))
-    if not (3 <= len(bullets) <= 6):
+    if not (3 <= len(bullets) <= 6) or not _short(bullets, 58):
         return False
 
     cx, cy = 6.55, (TOP_IN + BOTTOM_IN) / 2
@@ -242,7 +247,7 @@ def _central(ctx, sd) -> bool:
 
 def _flow(ctx, sd) -> bool:
     bullets = _strings(sd.get("bullet_points"))
-    if not (3 <= len(bullets) <= 5):
+    if not (3 <= len(bullets) <= 5) or not _short(bullets, {3: 40, 4: 25, 5: 18}[len(bullets)]):
         return False
 
     n = len(bullets)
@@ -364,7 +369,7 @@ def _split_image(ctx, sd) -> bool:
 
 def _timeline(ctx, sd) -> bool:
     bullets = _strings(sd.get("bullet_points"))
-    if not (3 <= len(bullets) <= 5):
+    if not (3 <= len(bullets) <= 5) or not _short(bullets, {3: 90, 4: 62, 5: 44}[len(bullets)]):
         return False
 
     y = (TOP_IN + BOTTOM_IN) / 2
@@ -393,8 +398,8 @@ def _timeline(ctx, sd) -> bool:
 
 def _comparison(ctx, sd) -> bool:
     bullets = _strings(sd.get("bullet_points"))
-    if len(bullets) not in (2, 4):
-        return False
+    if len(bullets) not in (2, 4) or not _looks_like_comparison(sd):
+        return False  # a "VS" between two ordinary facts says something false
     half = len(bullets) // 2
     left, right = bullets[:half], bullets[half:]
 
@@ -577,7 +582,7 @@ def _split_sentences(body):
     return " ".join(parts[: i + 1]), " ".join(parts[i + 1:])
 
 
-_VS_WORDS = (" vs ", " и ", " или ", " ва ", " ё ", " versus ")
+_VS_WORDS = (" vs ", " или ", " ё ", " versus ")
 
 
 def _split_on_vs(title):

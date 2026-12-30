@@ -1,4 +1,4 @@
-/* One 3D Christmas-tree light: a rendered picture (public/art3d/ny) with a
+/* One Christmas-tree light: a flat picture (public/art/ny) with a
  * soft halo behind it that glows on and off. `i` picks the colour and puts
  * neighbours out of step. */
 const BULBS = [
@@ -20,7 +20,7 @@ export default function Bulb({ i, height = 24 }: { i: number; height?: number })
         }}
       />
       {/* eslint-disable-next-line @next/next/no-img-element -- 2 KB decoration, already sized */}
-      <img src={`/art3d/ny/chiroq-${name}.webp`} alt="" draggable={false} className="relative block h-full w-full" />
+      <img src={`/art/ny/chiroq-${name}.svg`} alt="" draggable={false} className="relative block h-full w-full" />
     </span>
   );
 }

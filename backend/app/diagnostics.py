@@ -1,3 +1,5 @@
+import ctypes
+import gc
 import os
 import time
 
@@ -97,3 +99,21 @@ def memory_report() -> dict:
         "host_available_mb": _mb(_host_available_bytes()),
         "oom_kills": oom_kills,
     }
+
+
+try:
+    _malloc_trim = ctypes.CDLL("libc.so.6").malloc_trim  # glibc (the server); not on Windows
+except (OSError, AttributeError):
+    _malloc_trim = None
+
+
+def release_memory() -> None:
+    """Give back what building a file left behind.
+
+    python-pptx and python-docx objects point at each other in circles, so
+    only the garbage collector frees them, and it runs rarely in a process
+    this size: images and XML of finished files piled up by hundreds of MB.
+    """
+    gc.collect()
+    if _malloc_trim is not None:
+        _malloc_trim(0)

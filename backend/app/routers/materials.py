@@ -5,6 +5,7 @@ import io
 import secrets
 from collections import OrderedDict
 from pathlib import Path
+from typing import Literal
 from urllib.parse import quote
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File, Query
 from fastapi.responses import StreamingResponse, FileResponse
@@ -34,12 +35,12 @@ from app.schemas import (
 )
 from app.auth import get_current_user
 from app.ai_service import (
-    generate_material, generate_all_materials, regenerate_item, generate_konspekt_stream,
+    patience, generate_material, generate_all_materials, regenerate_item, generate_konspekt_stream,
     retry_lesson_image,
     chat_edit_material, summarize_previous_konspekt, summarize_previous_presentation,
     retry_visual_assets, generate_quiz_set, clarify_topic,
 )
-from app.diagnostics import memory_report
+from app.diagnostics import memory_report, release_memory
 from app.document_extract import extract_source_text
 from app.docx_builder import (
     build_konspekt_docx, build_lecture_docx, build_test_docx, build_presentation_docx,
@@ -49,7 +50,7 @@ from app.export_builder import (
     build_presentation_pptx, build_konspekt_pdf, build_lecture_pdf, build_test_pdf, build_presentation_pdf,
     build_practical_pdf, build_varaq_pdf, _PRACTICAL_UI,
 )
-from app import limits, pptx_pdf, book_sources, book_library, book_topics, library_sync
+from app import generation_orders, limits, pptx_draw, pptx_pdf, book_sources, book_library, book_topics, library_sync
 from app.security import enforce_user_quota
 from app.logger import get_logger
 from app.i18n import get_message
@@ -70,6 +71,9 @@ _MATERIAL_MODELS = {
     "igra": Game,
     "varaq": Varaq,
 }
+
+# How long a teacher watches the clock before the rest goes to the queue.
+LIVE_PATIENCE_SECONDS = 120
 
 GENERATION_PRICE_DIRAMS = limits.GENERATION_PRICE_DIRAMS
 _PILOT_FREE_FOR_ALL = limits.PILOT_FREE_FOR_ALL
@@ -1763,21 +1767,23 @@ async def _generate_all_impl(
             f"slides={data.slide_count} questions={data.question_count} "
             f"test_type={data.test_type!r} types={types_to_generate}")
         logger.info(f"generate-all memory before: {memory_report()}")
+        arguments = dict(
+            topic=data.topic,
+            subject=data.subject,
+            language=data.language,
+            level=data.level,
+            grade=data.grade,
+            slide_count=data.slide_count or 10,
+            question_count=data.question_count or 10,
+            test_type=data.test_type,
+            include_examples=data.include_examples,
+            source_text=data.source_text or (source_context.get("text") if source_context else None),
+            teacher_context=data.teacher_context,
+        )
         async with released(db):
-            result = await generate_all_materials(
-                topic=data.topic,
-                subject=data.subject,
-                language=data.language,
-                level=data.level,
-                grade=data.grade,
-                slide_count=data.slide_count or 10,
-                question_count=data.question_count or 10,
-                test_type=data.test_type,
-                include_examples=data.include_examples,
-                types=types_to_generate,
-                source_text=data.source_text or (source_context.get("text") if source_context else None),
-                teacher_context=data.teacher_context,
-            )
+            with patience(LIVE_PATIENCE_SECONDS):
+                result = await generate_all_materials(types=types_to_generate, **arguments)
+        unavailable = result.pop("unavailable")
         logger.info(f"generate-all memory after: {memory_report()}")
         if result.get("errors"):
             logger.warning(f"generate-all errors: {result.get('errors')}")
@@ -1786,87 +1792,19 @@ async def _generate_all_impl(
 
         saved_ids = {}
 
-        if result.get("konspekt"):
-            result["konspekt"]["title"] = data.topic
-            item = Konspekt(
-                title=data.topic,
-                subject=data.subject,
-                grade=data.grade,
-                content=json.dumps(result["konspekt"], ensure_ascii=False),
-                owner_id=user.id,
-            )
-            db.add(item)
-            await db.flush()
-            saved_ids["konspekt"] = item.id
+        for mtype in types_to_generate:
+            if result.get(mtype):
+                saved_ids[mtype] = await generation_orders.save_material(
+                    db, user.id, mtype, result[mtype], arguments)
 
-        if result.get("test"):
-            result["test"]["title"] = data.topic
-            item = Test(
-                title=data.topic,
-                subject=data.subject,
-                grade=data.grade,
-                questions_json=json.dumps(result["test"], ensure_ascii=False),
-                owner_id=user.id,
-            )
-            db.add(item)
-            await db.flush()
-            saved_ids["test"] = item.id
-
-        if result.get("prezentatsiya"):
-            result["prezentatsiya"]["title"] = data.topic
-            item = Presentation(
-                title=data.topic,
-                subject=data.subject,
-                grade=data.grade,
-                slides_json=json.dumps(result["prezentatsiya"], ensure_ascii=False),
-                owner_id=user.id,
-            )
-            db.add(item)
-            await db.flush()
-            saved_ids["prezentatsiya"] = item.id
-
-        if result.get("lektsiya"):
-            result["lektsiya"]["title"] = data.topic
-            item = Lecture(
-                title=data.topic,
-                subject=data.subject,
-                grade=data.grade,
-                content=json.dumps(result["lektsiya"], ensure_ascii=False),
-                owner_id=user.id,
-            )
-            db.add(item)
-            await db.flush()
-            saved_ids["lektsiya"] = item.id
-
-        if result.get("amaliy"):
-            result["amaliy"]["title"] = data.topic
-            item = PracticalTask(
-                title=data.topic,
-                subject=data.subject,
-                grade=data.grade,
-                tasks_json=json.dumps(result["amaliy"], ensure_ascii=False),
-                owner_id=user.id,
-            )
-            db.add(item)
-            await db.flush()
-            saved_ids["amaliy"] = item.id
-
-        if result.get("varaq"):
-            result["varaq"]["title"] = data.topic
-            item = Varaq(
-                title=data.topic,
-                subject=data.subject,
-                grade=data.grade,
-                blocks_json=json.dumps(result["varaq"], ensure_ascii=False),
-                owner_id=user.id,
-            )
-            db.add(item)
-            await db.flush()
-            saved_ids["varaq"] = item.id
-
+        # What is missing is not an error for the teacher: it stays paid and
+        # is made in the background, see app/generation_orders.py.
         failed = [t for t in types_to_generate if t not in saved_ids]
+        order_id = None
         if failed:
-            await limits.refund(charge, failed, reason="generate-all: type produced nothing")
+            order_id = await generation_orders.enqueue(
+                db, user.id, arguments, [i for i in charge.items if i.material_type in failed],
+                failures=0 if unavailable else 1)
 
         free_types = {i.material_type for i in charge.items if i.was_free}
 
@@ -1875,6 +1813,8 @@ async def _generate_all_impl(
             "ids": saved_ids,
             "content": result,
             "skipped": skipped or None,
+            "order_id": order_id,
+            "queued": failed or None,
             "was_free": {t: (t in free_types) for t in saved_ids},
             "balance_somoni": (await limits.current_balance(user.id)) / 100,
             "source": {k: source_context[k] for k in ("document_title", "scope", "page_start", "page_end", "used_pages", "chapter", "selection_is_excerpt", "unreadable_pages")} if source_context else None,
@@ -1889,6 +1829,15 @@ async def _generate_all_impl(
             raise
         logger.error(f"Generate-all materials error for user {user.id}: {str(e)}", exc_info=True)
         raise HTTPException(status_code=500, detail=get_message("ai_busy", data.language))
+
+
+@router.get("/generation-orders/{order_id}")
+async def generation_order(order_id: str, user: User = Depends(get_current_user),
+                           db: AsyncSession = Depends(get_db)):
+    order = await generation_orders.status(db, user.id, order_id)
+    if order is None:
+        raise HTTPException(status_code=404, detail="Order not found")
+    return order
 
 
 @router.post("/generate-all")
@@ -1957,7 +1906,7 @@ async def generate_all_stream(
 
 
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 class DocxRequest(BaseModel):
     material_type: str
@@ -1970,6 +1919,14 @@ def _with_language(data: "DocxRequest") -> dict:
         return data.content
     return {**data.content, "language": data.language}
 
+def _render(build, *args):
+    """Runs in a worker thread: build a file, then free what it left."""
+    try:
+        return build(*args)
+    finally:
+        release_memory()
+
+
 @router.post("/download-docx")
 async def download_docx(
     data: DocxRequest,
@@ -1977,22 +1934,22 @@ async def download_docx(
 ):
     try:
         if data.material_type == 'konspekt':
-            buf = await asyncio.to_thread(build_konspekt_docx, data.content, data.language)
+            buf = await asyncio.to_thread(_render, build_konspekt_docx, data.content, data.language)
             raw_name = f"konspekt_{data.content.get('title', 'lesson').replace(' ', '_')[:30]}"
         elif data.material_type == 'lektsiya':
-            buf = await asyncio.to_thread(build_lecture_docx, data.content, data.language)
+            buf = await asyncio.to_thread(_render, build_lecture_docx, data.content, data.language)
             raw_name = f"lektsiya_{data.content.get('title', 'lecture').replace(' ', '_')[:30]}"
         elif data.material_type == 'test':
-            buf = await asyncio.to_thread(build_test_docx, _with_language(data))
+            buf = await asyncio.to_thread(_render, build_test_docx, _with_language(data))
             raw_name = f"test_{data.content.get('title', 'test').replace(' ', '_')[:30]}"
         elif data.material_type == 'prezentatsiya':
-            buf = await asyncio.to_thread(build_presentation_docx, data.content)
+            buf = await asyncio.to_thread(_render, build_presentation_docx, data.content)
             raw_name = f"presentation_{data.content.get('title', 'slides').replace(' ', '_')[:30]}"
         elif data.material_type == 'amaliy':
-            buf = await asyncio.to_thread(build_practical_docx, _with_language(data))
+            buf = await asyncio.to_thread(_render, build_practical_docx, _with_language(data))
             raw_name = f"amaliy_{data.content.get('title', 'tasks').replace(' ', '_')[:30]}"
         elif data.material_type == 'varaq':
-            buf = await asyncio.to_thread(build_varaq_docx, _with_language(data))
+            buf = await asyncio.to_thread(_render, build_varaq_docx, _with_language(data))
             raw_name = f"varaq_{data.content.get('title', 'worksheet').replace(' ', '_')[:30]}"
         else:
             raise HTTPException(status_code=400, detail=f"Unknown material type: {data.material_type}")
@@ -2016,6 +1973,38 @@ async def download_docx(
 
 
 
+class TestVariantsRequest(BaseModel):
+    content: dict
+    language: str = "Русский"
+    count: int = Field(default=2, ge=2, le=4)
+    answer_sheet: bool = True
+    format: Literal["docx", "pdf"] = "docx"
+
+
+@router.post("/test-variants")
+async def download_test_variants(
+    data: TestVariantsRequest,
+    user: User = Depends(get_current_user),
+):
+    """2-4 shuffled print-outs of one test with one key. Free: no AI call."""
+    questions = data.content.get("questions")
+    if not isinstance(questions, list) or not questions or len(questions) > 100:
+        raise HTTPException(status_code=400, detail="no_questions")
+    from app import test_variants
+    content = {**data.content, "language": data.content.get("language") or data.language}
+    build = test_variants.build_pdf if data.format == "pdf" else test_variants.build_docx
+    try:
+        buf = await asyncio.to_thread(_render, build, content, data.count, data.answer_sheet)
+    except Exception as e:
+        logger.error(f"Test variants error for user {user.id}: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail="Variantlar yaratilmadi")
+    name = quote(f"variants_{str(content.get('title') or 'test').replace(' ', '_')[:30]}.{data.format}", safe="._-")
+    media = ("application/pdf" if data.format == "pdf"
+             else "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+    return StreamingResponse(buf, media_type=media, headers={
+        "Content-Disposition": f"attachment; filename=\"variants.{data.format}\"; filename*=UTF-8''{name}"})
+
+
 @router.post("/download-pptx")
 async def download_pptx(
     data: DocxRequest,
@@ -2023,7 +2012,7 @@ async def download_pptx(
 ):
     try:
         if data.material_type == 'prezentatsiya':
-            buf = await asyncio.to_thread(build_presentation_pptx, data.content)
+            buf = await asyncio.to_thread(_render, build_presentation_pptx, data.content)
             raw_name = f"presentation_{data.content.get('title', 'slides').replace(' ', '_')[:30]}"
         else:
             raise HTTPException(status_code=400, detail="PPTX only for presentations")
@@ -2048,9 +2037,9 @@ async def download_pptx(
 
 
 def _presentation_pdf_detailed(content: dict) -> tuple[io.BytesIO, bool]:
-    """Returns (pdf, accurate) — accurate is True only when the PDF came from
-    actually rendering the real .pptx (via LibreOffice), not the simplified
-    fallback builder used when LibreOffice isn't installed on this host."""
+    """Returns (pdf, accurate) — accurate is True when the PDF shows the real
+    .pptx (through LibreOffice where it is installed, otherwise drawn by
+    app/pptx_draw.py), not the plain A4 document kept as the last resort."""
     try:
         key = pptx_pdf.cache_key_for(content)
         hit = pptx_pdf.cached(key)
@@ -2060,6 +2049,7 @@ def _presentation_pdf_detailed(content: dict) -> tuple[io.BytesIO, bool]:
         converted = pptx_pdf.convert(pptx, key)
         if converted is not None:
             return converted, True
+        return pptx_draw.to_pdf(pptx), True
     except Exception as e:
         logger.warning(f"pptx->pdf path failed, using the built PDF instead: {e}")
     return build_presentation_pdf(content), False
@@ -2095,7 +2085,7 @@ def _presentation_preview_images(content: dict) -> tuple[list[str] | None, bool]
         try:
             images = []
             for page in document:
-                pil_image = page.render(scale=2.0).to_pil()
+                pil_image = page.render(scale=1600 / page.get_width()).to_pil()
                 png_buf = io.BytesIO()
                 pil_image.save(png_buf, format="PNG")
                 images.append("data:image/png;base64," + base64.b64encode(png_buf.getvalue()).decode("ascii"))
@@ -2120,22 +2110,22 @@ async def download_pdf(
 ):
     try:
         if data.material_type == 'konspekt':
-            buf = await asyncio.to_thread(build_konspekt_pdf, data.content, data.language)
+            buf = await asyncio.to_thread(_render, build_konspekt_pdf, data.content, data.language)
             raw_name = f"konspekt_{data.content.get('title', 'lesson').replace(' ', '_')[:30]}"
         elif data.material_type == 'lektsiya':
-            buf = await asyncio.to_thread(build_lecture_pdf, data.content, data.language)
+            buf = await asyncio.to_thread(_render, build_lecture_pdf, data.content, data.language)
             raw_name = f"lektsiya_{data.content.get('title', 'lecture').replace(' ', '_')[:30]}"
         elif data.material_type == 'test':
-            buf = await asyncio.to_thread(build_test_pdf, _with_language(data))
+            buf = await asyncio.to_thread(_render, build_test_pdf, _with_language(data))
             raw_name = f"test_{data.content.get('title', 'test').replace(' ', '_')[:30]}"
         elif data.material_type == 'prezentatsiya':
-            buf = await asyncio.to_thread(_presentation_pdf, data.content)
+            buf = await asyncio.to_thread(_render, _presentation_pdf, data.content)
             raw_name = f"presentation_{data.content.get('title', 'slides').replace(' ', '_')[:30]}"
         elif data.material_type == 'amaliy':
-            buf = await asyncio.to_thread(build_practical_pdf, _with_language(data))
+            buf = await asyncio.to_thread(_render, build_practical_pdf, _with_language(data))
             raw_name = f"amaliy_{data.content.get('title', 'tasks').replace(' ', '_')[:30]}"
         elif data.material_type == 'varaq':
-            buf = await asyncio.to_thread(build_varaq_pdf, _with_language(data))
+            buf = await asyncio.to_thread(_render, build_varaq_pdf, _with_language(data))
             raw_name = f"varaq_{data.content.get('title', 'worksheet').replace(' ', '_')[:30]}"
         else:
             raise HTTPException(status_code=400, detail=f"Unknown material type: {data.material_type}")
@@ -2172,7 +2162,7 @@ async def preview_pptx(
     if data.material_type != 'prezentatsiya':
         raise HTTPException(status_code=400, detail="Preview faqat prezentatsiya uchun mavjud")
     try:
-        images, accurate = await asyncio.to_thread(_presentation_preview_images, data.content)
+        images, accurate = await asyncio.to_thread(_render, _presentation_preview_images, data.content)
         if images is None:
             raise HTTPException(status_code=503, detail="Preview hozircha yaratib bo'lmadi")
         return PreviewPptxResponse(images=images, accurate=accurate)
@@ -2355,7 +2345,7 @@ async def download_zip(
         raise HTTPException(status_code=400, detail="Nothing to export")
 
     try:
-        zip_buf = await asyncio.to_thread(_build_materials_zip, data)
+        zip_buf = await asyncio.to_thread(_render, _build_materials_zip, data)
 
         raw_name = data.topic.replace(" ", "_")[:40] or "materials"
         ascii_name = raw_name.encode("ascii", "ignore").decode("ascii").strip("_").strip(".") or "materials"

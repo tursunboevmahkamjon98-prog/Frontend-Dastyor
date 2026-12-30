@@ -110,8 +110,12 @@ async def lifespan(app: FastAPI):
     asyncio.create_task(book_library.warm_cache_in_background())
     from app.library_sync import warm_covers_in_background
     asyncio.create_task(warm_covers_in_background())
+    from app import generation_orders
+    orders = asyncio.create_task(generation_orders.run_forever())
 
     yield
+
+    orders.cancel()
 
 
 _settings = get_settings()

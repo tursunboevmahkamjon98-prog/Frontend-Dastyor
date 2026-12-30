@@ -303,6 +303,16 @@ export interface GenerateAllResult {
   
   skipped?: MaterialType[] | null;
   source?: BookSourceReference | null;
+  /** Set when the AI was busy: `queued` is paid and made in the background. */
+  order_id?: string | null;
+  queued?: MaterialType[] | null;
+}
+
+export interface GenerationOrder {
+  status: "waiting" | "done";
+  ids: GenerateAllResult["ids"];
+  content: GenerateAllResult["content"];
+  queued: MaterialType[] | null;
 }
 
 const LIST_PATH: Record<MaterialType, string> = {
@@ -523,6 +533,8 @@ export const materialsApi = {
     template?: string;
   }, signal?: AbortSignal) => request<GenerateResult>("/materials/generate", { method: "POST", body, signal }),
   
+  generationOrder: (id: string) => request<GenerationOrder>(`/materials/generation-orders/${id}`),
+
   generateAll: (body: {
     topic: string;
     subject: string;
@@ -872,8 +884,8 @@ export const authApi = {
   
   
   
-  google: (credential: string) =>
-    request<TokenResponse>("/auth/google", { method: "POST", body: { credential }, auth: false }),
+  google: (credential: string, language?: string) =>
+    request<TokenResponse>("/auth/google", { method: "POST", body: { credential, language }, auth: false }),
   me: () => request<UserOut>("/auth/me"),
   forgotPassword: (phone: string) =>
     request<{ status: string; message: string }>("/auth/forgot-password", { method: "POST", body: { phone }, auth: false }),
@@ -944,6 +956,8 @@ export interface AdminUserOut {
   language: string;
   created_at: string;
   last_seen_at: string | null;
+  short_id: string | null;
+  material_count: number;
   konspekt_count: number;
   test_count: number;
   presentation_count: number;
@@ -1033,7 +1047,7 @@ export const adminApi = {
   stats: () => request<AdminDashboardStats>("/admin/stats"),
   listUsers: (params: AdminListUsersParams = {}) =>
     request<AdminUserOut[]>(`/admin/users${qs(params)}`),
-  countUsers: (params: Pick<AdminListUsersParams, "q" | "premium_only" | "admin_only"> = {}) =>
+  countUsers: (params: Pick<AdminListUsersParams, "q" | "premium_only" | "admin_only" | "active_7d_only"> = {}) =>
     request<{ total: number }>(`/admin/users/count${qs(params)}`),
   setRole: (userId: string, role: "user" | "admin") =>
     request<AdminUserOut>(`/admin/users/${userId}/role`, { method: "PUT", body: { role } }),

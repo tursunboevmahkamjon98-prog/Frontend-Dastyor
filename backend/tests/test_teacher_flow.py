@@ -118,7 +118,7 @@ async def main():
             print("\n7. Bepul slot tugadi — ikkinchisi pul so'rashi kerak")
             async with async_session() as db:
                 await db.execute(
-                    text("UPDATE users SET free_konspekt_used = :n WHERE phone = :p"),
+                    text("UPDATE users SET free_konspekt_used = :n, balance_dirams = 0 WHERE phone = :p"),
                     {"n": get_settings().FREE_GENERATIONS_PER_TYPE, "p": PHONE},
                 )
                 await db.commit()

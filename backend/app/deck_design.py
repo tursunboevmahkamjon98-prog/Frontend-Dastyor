@@ -164,7 +164,7 @@ def _poly(slide, pts, line=None, lw=1.0, fill=None, closed=False):
         shp.line.fill.solid()
         shp.line.fill.fore_color.rgb = _rgb(line)
         shp.line.width = Pt(lw)
-    return shp
+    return pptx_shapes.flatten(shp)
 
 
 def _fit(s, width_in, sizes, max_h_in, leading=1.15):

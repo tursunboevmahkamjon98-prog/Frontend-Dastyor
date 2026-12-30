@@ -79,7 +79,7 @@ export default function RegisterPage() {
     setError(null);
     setSubmitting(true);
     try {
-      await loginWithGoogle(credential);
+      await loginWithGoogle(credential, accountLanguageFromLocale(locale));
       router.push("/dashboard");
     } catch (err) {
       fail(err);

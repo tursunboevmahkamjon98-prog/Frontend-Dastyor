@@ -4,7 +4,9 @@ import type { MaterialType } from "@/lib/api";
 export type Art = MaterialType | "step1" | "step2" | "step3"
   | "uy" | "papka" | "profil" | "samolyot" | "globus" | "qulf" | "hamyon" | "sovga" | "kutubxona";
 
-/** One of the Rahnamo 3D pictures (public/art3d); decorative, the text beside it carries the meaning. */
+/** One of the Rahnamo pictures; decorative, the text beside it carries the meaning.
+ *  Flat drawings from public/art. The 3D renders of the same objects are kept in
+ *  public/art3d (.webp) under the same names. */
 export default function Art3D({ name, size, className = "", priority }: {
   name: Art;
   size: number;
@@ -13,7 +15,7 @@ export default function Art3D({ name, size, className = "", priority }: {
 }) {
   return (
     <Image
-      src={`/art3d/${name}.webp`}
+      src={`/art/${name}.svg`}
       alt=""
       width={size}
       height={size}

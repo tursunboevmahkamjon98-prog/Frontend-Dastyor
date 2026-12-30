@@ -174,11 +174,16 @@ def extract_pdf(
         if not 1 <= page_count <= max_pages:
             raise BookError("page_limit")
         pages = []
-        for page in reader.pages:
-            pages.append((page.extract_text() or "")[:16000].strip())
-        blank = [index for index, text in enumerate(pages) if len(text) < 20]
-        if len(blank) > max_ocr_pages:
-            raise BookError("too_many_scanned_pages")
+        blank = []
+        for index, page in enumerate(reader.pages):
+            text = (page.extract_text() or "")[:16000].strip()
+            pages.append(text)
+            if len(text) < 20:
+                blank.append(index)
+                # Checked here, not after the loop: a big scan would first
+                # be read to its last page, for minutes, only to be refused.
+                if len(blank) > max_ocr_pages:
+                    raise BookError("too_many_scanned_pages")
         ocr_error: BookError | None = None
         if blank:
             try:

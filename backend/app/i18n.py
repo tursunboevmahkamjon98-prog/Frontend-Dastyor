@@ -28,7 +28,9 @@ ERROR_MESSAGES = {
         "admin_locked": "Слишком много неудачных попыток входа. Аккаунт временно заблокирован.",
         "weak_password": "Пароль слишком короткий. Нужно минимум 6 символов.",
         "ai_busy": "ИИ сейчас перегружен — слишком много запросов одновременно. Подождите пару минут и попробуйте снова.",
-        "welcome_bonus": "🎁🎉 ПОЗДРАВЛЯЕМ!!! Вам начислен КРЕДИТ — 5 СОМОНИ!!! 💰 Деньги уже на вашем балансе. Создайте свой первый урок прямо сейчас! 🚀",
+        "welcome_bonus": "🎁🎉 ПОЗДРАВЛЯЕМ!!! Вам начислен КРЕДИТ — 10 СОМОНИ!!! 💰 Деньги уже на вашем балансе. Создайте свой первый урок прямо сейчас! 🚀",
+        "order_ready": "Материал готов: {topic}. Он в разделе «Мои материалы».",
+        "order_refunded": "Не получилось подготовить: {topic} ({types}). Деньги вернулись на баланс: {amount} сомони.",
     },
     "en": {
         "invalid_current_password": "Invalid current password",
@@ -58,7 +60,9 @@ ERROR_MESSAGES = {
         "admin_locked": "Too many failed sign-in attempts. This account is temporarily locked.",
         "weak_password": "That password is too short. It needs at least 6 characters.",
         "ai_busy": "The AI is overloaded right now — too many requests at once. Wait a couple of minutes and try again.",
-        "welcome_bonus": "🎁🎉 CONGRATULATIONS!!! You got a 5 SOMONI CREDIT!!! 💰 It is already on your balance. Create your first lesson right now! 🚀",
+        "welcome_bonus": "🎁🎉 CONGRATULATIONS!!! You got a 10 SOMONI CREDIT!!! 💰 It is already on your balance. Create your first lesson right now! 🚀",
+        "order_ready": "Your material is ready: {topic}. Find it in “My materials”.",
+        "order_refunded": "We could not prepare: {topic} ({types}). The money is back on your balance: {amount} somoni.",
     },
     "tg": {
         "invalid_current_password": "Пароли ҷорӣ нодуруст аст",
@@ -88,7 +92,9 @@ ERROR_MESSAGES = {
         "admin_locked": "Кӯшишҳои нодурусти зиёд. Ҳисоб муваққатан баста шуд.",
         "weak_password": "Парол хеле кӯтоҳ аст. Ҳадди ақал 6 аломат лозим аст.",
         "ai_busy": "AI ҳоло аз ҳад зиёд банд аст — дар як вақт дархостҳои зиёд омадаанд. Якчанд дақиқа интизор шавед ва бори дигар кӯшиш кунед.",
-        "welcome_bonus": "🎁🎉 ТАБРИК!!! Ба шумо 5 СОМОНӢ КРЕДИТ дода шуд!!! 💰 Пул аллакай дар балансатон аст. Ҳозир дарси аввалини худро созед! 🚀",
+        "welcome_bonus": "🎁🎉 ТАБРИК!!! Ба шумо 10 СОМОНӢ КРЕДИТ дода шуд!!! 💰 Пул аллакай дар балансатон аст. Ҳозир дарси аввалини худро созед! 🚀",
+        "order_ready": "Маводи шумо тайёр шуд: {topic}. Он дар бахши «Маводҳои ман» аст.",
+        "order_refunded": "Тайёр карда нашуд: {topic} ({types}). Пул ба балансатон баргашт: {amount} сомонӣ.",
     },
 }
 

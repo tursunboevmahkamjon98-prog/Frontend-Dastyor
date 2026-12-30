@@ -522,12 +522,14 @@ async def google_auth(request: Request, data: GoogleAuthRequest, db: AsyncSessio
                 user.google_id = google_id
 
         if user is None:
+            user_language = _account_language(data.language)
             user = User(
                 full_name=payload.get("name") or (email.split("@")[0] if email else "Google user"),
                 email=email,
                 google_id=google_id,
                 avatar_url=payload.get("picture"),
                 hashed_password=hash_password(secrets.token_urlsafe(32)),
+                **({"language": user_language} if user_language else {}),
             )
             db.add(user)
             await db.flush()

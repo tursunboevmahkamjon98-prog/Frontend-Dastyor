@@ -317,7 +317,7 @@ class _Parser:
                 if depth == 0:
                     break
             parts.append(tok)
-        return " ".join(parts)
+        return "".join(parts)
 
     def parse_atom(self):
         tok = self.next()
@@ -869,7 +869,7 @@ SUB_CHARS.update({"₊": "+", "₋": "-", "₌": "=", "₍": "(", "₎": ")",
 _BASE = r"[A-Za-z0-9А-Яа-яЁёҲҳҚқӮӯҶҷҒғӢӣ)\]]"
 _SUP_RUN = re.compile(f"({_BASE}+)([{''.join(SUP_CHARS)}]+)")
 _SUB_RUN = re.compile(f"({_BASE}+)([{''.join(SUB_CHARS)}]+)")
-_BARE_POW = re.compile(r"(" + _BASE + r"+)\^(?:\{([^{}$]{1,20})\}|(-?\w+))")
+_BARE_POW = re.compile(r"(" + _BASE + r"+)\^(?:\{([^{}$]{1,20})\}|(-?\d+|-?\w+))")
 _BARE_LATEX_CMD = re.compile(r"\\[A-Za-z]+\{[^{}$]{1,60}\}")
 _CASES_ENV = re.compile(r"\\begin\{cases\}(.*?)\\end\{cases\}", re.DOTALL)
 
@@ -879,7 +879,8 @@ def _flatten_cases_env(text: str) -> str:
         parts = [p.strip() for p in re.split(r"\\\\", m.group(1)) if p.strip()]
         return "; ".join(parts)
     return _CASES_ENV.sub(repl, text)
-_LATEX_POW = re.compile(r"([\^_])(?!\{)(\\?[A-Za-z0-9]+|-\d+)")
+# A number ends at its last digit: "H_2O" is H_{2}O, not H_{2O}.
+_LATEX_POW = re.compile(r"([\^_])(?!\{)(\\[A-Za-z]+|-?\d+|[A-Za-z][A-Za-z0-9]*)")
 
 
 def _sup_to_latex(run: str) -> str:

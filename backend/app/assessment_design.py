@@ -17,7 +17,7 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.platypus import Flowable, KeepTogether, PageBreak, Spacer, Table, TableStyle
 
 from app.export_builder import (CODE_FONT, FONT_NAME, FONT_NAME_BOLD, Paragraph, _PRACTICAL_UI,
-                                _display_subject, _format_grade, _math_inline, _pdf_illustration_image, _test_ui)
+                                _display_subject, _format_grade, _code_markup, _math_inline, _math_lines, _pdf_illustration_image, _test_ui)
 from app.konspekt_design import (INK, LINE, MUTED, WIDTH, _box, _grid, _section, _Style, header,
                                  new_doc)
 from app.lecture_builder import _words
@@ -143,20 +143,14 @@ def _key_answer(q: dict, ui: dict) -> str:
     return f'{LETTERS[i]} · {options[i]}' if kind == 'true_false' else LETTERS[i]
 
 
-def build_test(content: dict, include_key: bool = True, student_only: bool = False) -> io.BytesIO:
-    s = _Style('general')
-    tags = _TAGS.get(_language(content), _TAGS['Русский'])
-    questions = [q for q in (content.get('questions') or []) if isinstance(q, dict)]
-    buf = io.BytesIO()
-    doc = new_doc(buf, content, s)
-    story, ui = _start(content, tags['test'], tags['questions'], len(questions), s)
-    story.append(Paragraph(ui['hint'], s.p(9, color=MUTED, after=8)))
-
+def question_story(questions: list, ui: dict, s: _Style) -> list:
+    """The questions themselves, without header and key."""
+    story: list = [Paragraph(ui['hint'], s.p(9, color=MUTED, after=8))]
     for i, q in enumerate(questions):
         hint = (f' <font color="{MUTED}" size="9">({ui["select_hint"]})</font>'
                 if q.get('type') == 'multiple_select' else '')
         block = [Paragraph(f'<font color="{s.accent}"><b>{i + 1}.</b></font>&nbsp;&nbsp;'
-                           + _math_inline(str(q.get('question') or ''), size=s.size + 0.5) + hint,
+                           + _math_lines(str(q.get('question') or ''), size=s.size + 0.5) + hint,
                            s.p(s.size + 0.5, s.bold, INK, leading=(s.size + 0.5) * 1.4, after=5))]
         img = q.get('image') if isinstance(q.get('image'), dict) else None
         if img and img.get('path'):
@@ -170,6 +164,17 @@ def build_test(content: dict, include_key: bool = True, student_only: bool = Fal
 
     story.append(Paragraph(f"{ui['total']}: {len(questions)}&nbsp;&nbsp;·&nbsp;&nbsp;"
                            f"{ui['max_score']}: {len(questions)}", s.p(9, color=MUTED)))
+    return story
+
+
+def build_test(content: dict, include_key: bool = True, student_only: bool = False) -> io.BytesIO:
+    s = _Style('general')
+    tags = _TAGS.get(_language(content), _TAGS['Русский'])
+    questions = [q for q in (content.get('questions') or []) if isinstance(q, dict)]
+    buf = io.BytesIO()
+    doc = new_doc(buf, content, s)
+    story, ui = _start(content, tags['test'], tags['questions'], len(questions), s)
+    story += question_story(questions, ui, s)
 
     if include_key and not student_only and questions:
         story += [PageBreak(), Paragraph(ui['key_title'].capitalize(), s.p(18, s.head, INK, 23, after=2)),
@@ -178,9 +183,9 @@ def build_test(content: dict, include_key: bool = True, student_only: bool = Fal
         rows = [[Paragraph(ui['col_no'], head), Paragraph(ui['col_answer'], head),
                  Paragraph(ui['col_why'], head)]]
         for i, q in enumerate(questions):
-            note = _math_inline(str(q.get('explanation') or '').strip(), size=9)
+            note = _math_lines(str(q.get('explanation') or '').strip(), size=9)
             if q.get('type') == 'open_ended' and q.get('model_answer'):
-                model = _math_inline(str(q['model_answer']).strip(), size=9)
+                model = _math_lines(str(q['model_answer']).strip(), size=9)
                 note = f"<b>{ui['model']}:</b> {model}" + (f'<br/>{note}' if note else '')
             rows.append([Paragraph(str(i + 1), s.p(10, s.bold)),
                          Paragraph(_key_answer(q, ui), s.p(10, s.bold, s.accent)),
@@ -219,7 +224,7 @@ def _task_card(n: int, task: dict, pui: dict, s: _Style, group: bool) -> Table:
     body = [top]
     if group and task.get('group_size'):
         body.append(Paragraph(f"{pui['group_size']}: {task['group_size']}", s.p(9, s.bold, MUTED, after=3)))
-    body.append(Paragraph(_math_inline(str(task.get('instructions') or ''), size=s.size), s.p(after=4)))
+    body.append(Paragraph(_math_lines(str(task.get('instructions') or ''), size=s.size), s.p(after=4)))
     roles = [str(r) for r in (task.get('roles') or []) if str(r).strip()]
     if group and roles:
         body.append(Paragraph(pui['roles'].upper(), s.p(7.5, s.bold, s.accent, 10, after=2)))
@@ -243,9 +248,7 @@ def _task_section(n: int, label: str, tasks: list, pui: dict, s: _Style, group: 
 
 
 def _varaq_code_card(code: str, language: str, accent_hex: str, width: float) -> list:
-    escaped = (
-        str(code).replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;').replace('\n', '<br/>')
-    )
+    escaped = _code_markup(code)
     badge_style = ParagraphStyle(name=f'VBadge_{abs(hash(code)) % 100000}', fontName=FONT_NAME_BOLD,
                                  fontSize=8, textColor=HexColor('#FFFFFF'))
     code_style = ParagraphStyle(name=f'VCode_{abs(hash(code)) % 100000}', fontName=CODE_FONT,
@@ -263,6 +266,9 @@ def _varaq_code_card(code: str, language: str, accent_hex: str, width: float) ->
     return [t]
 
 
+_CARD_INNER = WIDTH - 24 - 24  # the card is WIDTH - 24 wide, with 12 of padding on each side
+
+
 def _varaq_block_body(block: dict, s: _Style, vui: dict, answer: bool, accent: str, tint: str) -> list:
     """Render one worksheet block — student version by default, answer-key
     version (answer=True) shows the correct answer inline instead of blanks."""
@@ -277,7 +283,7 @@ def _varaq_block_body(block: dict, s: _Style, vui: dict, answer: bool, accent: s
         cells = [_box(Paragraph(_math_inline(w, size=s.size), s.p(after=0)), bg=tint, border=accent, pad=6, radius=8)
                  for w in bank]
         if cells:
-            out.append(_grid(cells, min(4, max(1, len(cells))), WIDTH - 22, gap=6))
+            out.append(_grid(cells, min(4, max(1, len(cells))), _CARD_INNER, gap=6))
         return out
     if btype == 'cloze':
         text = str(block.get('text') or '')
@@ -299,7 +305,7 @@ def _varaq_block_body(block: dict, s: _Style, vui: dict, answer: bool, accent: s
         for j, item in enumerate(right):
             right_cells.append(Paragraph(f'<font color="{accent}"><b>{LETTERS[j]})</b></font>&nbsp;&nbsp;' + _math_inline(item, size=s.size),
                                          s.p(after=4)))
-        t = Table([[left_cells, right_cells]], colWidths=[(WIDTH - 22) * 0.52, (WIDTH - 22) * 0.48])
+        t = Table([[left_cells, right_cells]], colWidths=[_CARD_INNER * 0.52, _CARD_INNER * 0.48])
         t.setStyle(TableStyle([('VALIGN', (0, 0), (-1, -1), 'TOP')]))
         out.append(t)
         return out
@@ -322,7 +328,7 @@ def _varaq_block_body(block: dict, s: _Style, vui: dict, answer: bool, accent: s
         ]
         for r in range(1, len(rows) + 1, 2):
             style.append(('BACKGROUND', (0, r), (-1, r), HexColor(tint)))
-        t = Table(data, colWidths=[(WIDTH - 22) / len(headers)] * len(headers), repeatRows=1)
+        t = Table(data, colWidths=[_CARD_INNER / len(headers)] * len(headers), repeatRows=1)
         t.setStyle(TableStyle(style))
         out.append(t)
         return out
@@ -330,7 +336,7 @@ def _varaq_block_body(block: dict, s: _Style, vui: dict, answer: bool, accent: s
         code = str(block.get('code') or '')
         question = str(block.get('question') or '')
         if code:
-            out += _varaq_code_card(code, str(block.get('language') or ''), accent, WIDTH - 22)
+            out += _varaq_code_card(code, str(block.get('language') or ''), accent, _CARD_INNER)
             out.append(Spacer(1, 6))
         if answer:
             out.append(Paragraph(f'{question}&nbsp;&nbsp;<font color="{accent}"><b>{block.get("answer") or ""}</b></font>',
@@ -369,7 +375,7 @@ def _varaq_block_body(block: dict, s: _Style, vui: dict, answer: bool, accent: s
             cell.append(Paragraph(order_text, s.p(after=0, align=TA_CENTER)))
             cells.append(_box(cell, border=accent, pad=6, radius=6))
         if cells:
-            out.append(_grid(cells, min(4, max(1, len(cells))), WIDTH - 22, gap=8))
+            out.append(_grid(cells, min(4, max(1, len(cells))), _CARD_INNER, gap=8))
         return out
     return out
 
@@ -382,7 +388,7 @@ def _varaq_block_card(n: int, block: dict, s: _Style, vui: dict) -> Table:
     instructions = _math_inline(str(block.get('instructions') or ''), size=s.size + 0.5)
     badge = _Badge(str(n), '#FFFFFF', accent, s.bold, d=22)
     header = Table([[badge, Paragraph(instructions, s.p(s.size + 0.5, s.bold, '#FFFFFF', leading=(s.size + 0.5) * 1.4))]],
-                   colWidths=[30, WIDTH - 24 - 30])
+                   colWidths=[30, _CARD_INNER - 30])
     header.setStyle(TableStyle([
         ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
         ('LEFTPADDING', (0, 0), (-1, -1), 0), ('RIGHTPADDING', (0, 0), (-1, -1), 0),

@@ -783,3 +783,21 @@ class Notification(Base):
         ForeignKey("users.id", ondelete="SET NULL"), default=None
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, index=True)
+
+
+class GenerationOrder(Base):
+    """Paid materials the AI could not make right away (busy, limit reached or
+    out of credit). app/generation_orders.py makes them later, also after a
+    restart, or gives the money back."""
+
+    __tablename__ = "generation_orders"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    status: Mapped[str] = mapped_column(String(10), default="waiting", index=True)  # waiting | done
+    request_json: Mapped[str] = mapped_column(Text)  # arguments of generate_all_materials
+    waiting_json: Mapped[str] = mapped_column(Text)  # [{"type", "dirams", "free"}] still to make
+    ids_json: Mapped[str] = mapped_column(Text, default="{}")  # {type: material id} made so far
+    failures: Mapped[int] = mapped_column(default=0)  # tries that ended in unusable answers
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)

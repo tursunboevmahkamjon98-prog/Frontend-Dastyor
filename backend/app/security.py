@@ -158,10 +158,17 @@ def _semaphore() -> asyncio.Semaphore:
     return _ai_semaphore
 
 
+class AIUnavailable(Exception):
+    """The AI cannot answer now (busy, limit reached, out of credit or down),
+    but the same request will work later. Paid generations are queued on this
+    instead of failing, see app/generation_orders.py."""
+
+
 class ai_slot:
 
-    def __init__(self, label: str = "ai"):
+    def __init__(self, label: str = "ai", timeout: float | None = None):
         self._label = label
+        self._timeout = timeout
         self._acquired = False
         self._t0 = 0.0
 
@@ -169,21 +176,17 @@ class ai_slot:
         global _ai_waiting
         settings = get_settings()
         sem = _semaphore()
+        timeout = settings.AI_QUEUE_TIMEOUT_SECONDS if self._timeout is None else max(self._timeout, 0.01)
         _ai_waiting += 1
         self._t0 = time.monotonic()
         try:
-            await asyncio.wait_for(sem.acquire(), timeout=settings.AI_QUEUE_TIMEOUT_SECONDS)
+            await asyncio.wait_for(sem.acquire(), timeout=timeout)
         except asyncio.TimeoutError:
-            logger.error(
-                f"AI queue full: {self._label} waited "
-                f"{settings.AI_QUEUE_TIMEOUT_SECONDS}s for a slot "
+            logger.warning(
+                f"AI queue: {self._label} waited {timeout:.0f}s for a slot "
                 f"({_ai_waiting} waiting, limit {settings.MAX_CONCURRENT_AI_CALLS})"
             )
-            raise HTTPException(
-                status_code=503,
-                detail="Сервис перегружен. Попробуйте через минуту.",
-                headers={"Retry-After": "60"},
-            ) from None
+            raise AIUnavailable("no free AI slot") from None
         finally:
             _ai_waiting -= 1
         self._acquired = True

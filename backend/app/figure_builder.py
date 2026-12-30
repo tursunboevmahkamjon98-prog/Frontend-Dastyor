@@ -1,4 +1,5 @@
 import math
+import re
 import os
 import uuid
 
@@ -526,7 +527,36 @@ def _pendulum(c, v):
     c.dot(*P)
 
 
+_CIRCUIT_PARTS = (
+    ("источник", "батар", "манба", "аккум", "source", "battery", "cell", "ток манб"),
+    ("резист", "сопротив", "муқовимат", "қаршилик", "қаршил", "resist"),
+    ("ламп", "чароғ", "чирок", "lamp", "bulb"),
+    ("ключ", "выключ", "калид", "калит", "switch", "key"),
+)
+_CIRCUIT_LETTERS = ({"e", "u", "ε"}, {"r"}, {"l"}, {"k", "s"})
+
+
+def _circuit_labels(v) -> list[str]:
+    """The labels in drawing order (source, resistor, lamp, switch).
+
+    The model gives them in any order, and "switch" under a resistor teaches
+    an error, so each goes to the part it names; the others keep their order."""
+    out, rest = [""] * 4, []
+    for label in (str(x).strip() for x in list(v or [])[:4]):
+        low = label.lower()
+        part = next((i for i in range(4) if not out[i] and (
+            any(w in low for w in _CIRCUIT_PARTS[i]) or re.split(r"[\s_=₁₂\d]", low)[0] in _CIRCUIT_LETTERS[i])), None)
+        if part is None:
+            rest.append(label)
+        else:
+            out[part] = label
+    if not any(out):
+        return (rest + [""] * 4)[:4]
+    return out
+
+
 def _circuit(c, v):
+    v = _circuit_labels(v)
     L, R, T, B = 120, 500, 120, 350
     c.line((L, T), (R, T), width=2.4)
     c.line((L, B), (R, B), width=2.4)
@@ -634,58 +664,63 @@ def _textbox(c, cx, cy, w, h, text, size=15, shape="rect", fill=FILL):
         ly += size + 3
 
 
-def _blok_sxema(c, v):
-    KINDS = {"start": ("oval", 170, 46), "end": ("oval", 170, 46),
-             "in": ("para", 250, 54), "out": ("para", 250, 54),
-             "do": ("rect", 250, 54), "if": ("diamond", 290, 110),
-             "yes": ("rect", 200, 54), "no": ("rect", 200, 54)}
+_FLOW_KINDS = {"start": ("oval", 170, 46), "end": ("oval", 170, 46),
+               "in": ("para", 250, 54), "out": ("para", 250, 54),
+               "do": ("rect", 250, 54), "if": ("diamond", 290, 110),
+               "yes": ("rect", 200, 54), "no": ("rect", 200, 54)}
+_FLOW_MAX = 11
 
-    nodes = []
-    for raw in v:
-        text = str(raw or "").strip()
+
+def _flow_words(texts) -> dict:
+    """The words the drawing adds itself, in the language of the lesson."""
+    joined = " ".join(texts).lower()
+    if any(ch in joined for ch in "ғӣқӯҳҷ"):
+        return {"start": "Оғоз", "end": "Анҷом", "yes": "ҳа", "no": "не"}
+    if any("а" <= ch <= "я" for ch in joined):
+        return {"start": "Начало", "end": "Конец", "yes": "да", "no": "нет"}
+    return {"start": "Start", "end": "End", "yes": "yes", "no": "no"}
+
+
+def flow_steps(values) -> list[tuple[str, str]] | None:
+    """[(kind, text)] of a flowchart, or None when it would teach something
+    wrong: steps without text, a question without both answers, answers
+    without a question. No drawing is better than a wrong one."""
+    raw = []
+    for value in values or []:
+        text = str(value or "").strip()
         if not text:
             continue
         kind, sep, rest = text.partition(":")
-        k = kind.strip().lower()
-        if sep and k in KINDS:
-            nodes.append((k, rest.strip()))
-        else:
-            nodes.append((None, text))
-    if not nodes:
-        nodes = [("start", "Оғоз"), ("in", "Маълумот ворид кун"),
-                 ("do", "Ҳисоб кун"), ("out", "Натиҷа"), ("end", "Анҷом")]
-    if all(k is None for k, _ in nodes):
-        YES = {"ҳа", "ха", "да", "ҳa", "yes", "ha", "хa"}
-        NO = {"не", "нет", "no", "нест", "yo'q", "йўқ", "yoq"}
-        IN_WORDS = {"ворид", "вориди", "ввод", "введите", "input", "kirit", "кирит"}
-        OUT_WORDS = {"чоп", "натиҷа", "натича", "ҷавоб", "чавоб", "вывод",
-                     "вывести", "печать", "output", "print", "chiqar"}
-        guessed = []
-        pending = None
-        for i, (_, t) in enumerate(nodes):
-            word = t.strip().strip(".:!,").lower()
-            if word in YES or word in NO:
-                pending = "yes" if word in YES else "no"
-                continue
-            if pending:
-                guessed.append((pending, t))
-                pending = None
-            elif i == 0:
-                guessed.append(("start", t))
-            elif t.rstrip().endswith("?"):
-                guessed.append(("if", t))
-            else:
-                head = t.split()[0].strip(":.,").lower() if t.split() else ""
-                if head in IN_WORDS:
-                    guessed.append(("in", t))
-                elif head in OUT_WORDS:
-                    guessed.append(("out", t))
-                else:
-                    guessed.append(("do", t))
-        if guessed and guessed[-1][0] == "do":
-            guessed[-1] = ("end", guessed[-1][1])
-        nodes = guessed
-    nodes = [(k or "do", t) for k, t in nodes][:9]
+        kind = kind.strip().lower()
+        known = kind in _FLOW_KINDS and (sep or kind in ("start", "end"))
+        raw.append((kind, rest.strip()) if known else (None, text))
+    if not raw or any(kind is None for kind, _ in raw):
+        return None
+    words = _flow_words(text for _, text in raw)
+    steps = [(kind, text or (words[kind] if kind in ("start", "end") else "")) for kind, text in raw]
+    if steps[0][0] != "start":
+        steps.insert(0, ("start", words["start"]))
+    if steps[-1][0] != "end":
+        steps.append(("end", words["end"]))
+    kinds = [kind for kind, _ in steps]
+    if not 4 <= len(steps) <= _FLOW_MAX or kinds.count("start") != 1 or kinds.count("end") != 1:
+        return None
+    if any(not text or text.lower() in _FLOW_KINDS for kind, text in steps if kind not in ("start", "end")):
+        return None
+    for i, kind in enumerate(kinds):
+        if kind == "if" and set(kinds[i + 1:i + 3]) != {"yes", "no"}:
+            return None
+        if kind in ("yes", "no") and "if" not in kinds[max(i - 2, 0):i]:
+            return None
+    if any(kinds.count(k) != kinds.count("if") for k in ("yes", "no")):
+        return None
+    return steps
+
+
+def _blok_sxema(c, v):
+    KINDS = _FLOW_KINDS
+    nodes = flow_steps(v)
+    words = _flow_words(text for _, text in nodes)
 
     cx = 300
     ends = []
@@ -726,7 +761,7 @@ def _blok_sxema(c, v):
                 c.line(side, (bx, dia_y), width=1.8)
                 c.arrow((bx, dia_y), (bx, by), width=1.8)
                 c.text((side[0] + bx) / 2, dia_y - 12,
-                       "ҳа" if bkind == "yes" else "не", size=13)
+                       words[bkind], size=13)
                 _textbox(c, bx, by + 27, 200, 54, btext, size=13)
             ends = [(x, by + 54) for x in xs]
             y = by + 54
@@ -980,6 +1015,8 @@ _CANVAS_SIZE = {
 def build_figure(shape: str, values: list | None = None) -> bytes | None:
     fn = SHAPES.get((shape or "").strip().lower())
     if fn is None:
+        return None
+    if fn is _blok_sxema and flow_steps(values) is None:
         return None
     c = Canvas(*_CANVAS_SIZE.get(shape.strip().lower(), (W, H)))
     fn(c, list(values or []))

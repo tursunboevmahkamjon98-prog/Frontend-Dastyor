@@ -843,6 +843,9 @@ body {
   padding: 0.7rem clamp(0.75rem, 2vw, 2rem);
   background: var(--document-shell);
   border-bottom: 1px solid var(--document-line);
+  position: sticky;
+  top: 0;
+  z-index: 10;
 }
 
 .document-workspace__title {
@@ -920,85 +923,210 @@ body {
   opacity: 0.55;
 }
 
-.document-workspace__canvas {
-  min-height: 0;
-  flex: 1;
-  overflow: auto;
-  padding: 0 0 3rem;
-}
-
-.document-workspace .workspace-paper {
-  max-width: none;
-  min-height: calc(100dvh - 7rem);
-  margin: 0;
-  overflow: hidden;
-  border: 0;
-  border-radius: 0;
-  background: var(--document-canvas);
-  box-shadow: none;
-}
-
-.document-workspace .workspace-toolbar {
-  color: #4b5563;
-  background: var(--document-shell);
-  border-color: var(--document-line);
-}
-
-.document-workspace .workspace-toolbar button,
-.document-workspace .workspace-toolbar label {
-  color: #4b5563;
-}
-
-.document-workspace .workspace-toolbar button:hover,
-.document-workspace .workspace-toolbar label:hover {
-  color: #111827;
-  background: #f3f4f6;
-}
-
-.document-workspace .document-ruler {
-  background: var(--document-shell);
-  border-color: var(--document-line);
+.document-workspace__state {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-right: 0.35rem;
   color: #6b7280;
+  font-size: 0.75rem;
+  white-space: nowrap;
 }
 
-.document-workspace .document-ruler span {
-  border-color: #e5e7eb;
+/* The lesson itself: one white sheet, one heading size, one text size. */
+.document-layout { flex: 1; }
+
+.document-outline {
+  width: calc(100% - 1rem);
+  max-width: 820px;
+  margin: 0.75rem auto 0;
+}
+.document-outline ol { display: none; }
+.document-outline ol.is-open {
+  display: block;
+  margin-top: 0.35rem;
+  padding: 0.35rem;
+  border: 1px solid #e5e7ec;
+  border-radius: 0.5rem;
+  background: #ffffff;
+}
+.document-outline .document-outline__toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.6rem 1.1rem;
+  border: 1px solid #e5e7ec;
+  border-radius: 0.5rem;
+  background: #ffffff;
+  color: #111827;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+@media (max-width: 1199px) {
+  .document-outline li button { padding: 0.55rem 0.75rem; font-size: 0.9rem; }
 }
 
-.document-workspace .workspace-paper > .px-1 {
-  width: min(210mm, calc(100% - 2rem));
-  min-height: 297mm;
+@media (min-width: 1200px) {
+  .document-layout,
+  .document-ai__inner {
+    display: grid;
+    grid-template-columns: 184px minmax(0, 1fr);
+    column-gap: 1.25rem;
+    width: min(1024px, calc(100% - 2rem));
+    margin: 0 auto;
+  }
+  .document-ai__inner > * { grid-column: 2; }
+  .document-workspace .document-sheet { width: 100%; }
+  .document-ai { padding-inline: 0; }
+
+  .document-outline .document-outline__toggle { display: none; }
+  .document-outline ol,
+  .document-outline ol.is-open { display: block; margin: 0; padding: 0; border: 0; background: none; }
+
+  .document-outline {
+    width: auto;
+    margin: 0;
+    position: sticky;
+    top: 4.2rem;
+    align-self: start;
+    max-height: calc(100dvh - 8.5rem);
+    overflow-y: auto;
+    padding: 1.25rem 0 0;
+    scrollbar-width: none;
+  }
+}
+
+.document-outline button {
+  display: block;
+  width: 100%;
+  padding: 0.2rem 0.6rem;
+  border-radius: 0.35rem;
+  color: #6b7280;
+  font-size: 0.78rem;
+  line-height: 1.3;
+  text-align: left;
+}
+.document-outline button:hover { color: #111827; }
+.document-outline button[aria-current] {
+  background: #e7e9ee;
+  color: #111827;
+  font-weight: 600;
+}
+
+/* Lesson parts that are data: stages, tasks, marks. */
+.document-sheet h2 { scroll-margin-top: 5.5rem; }
+.document-structured-content { white-space: normal; font-size: 0.975rem; line-height: 1.65; }
+.document-structured-content p { margin: 0.35rem 0; }
+.document-structured-content > .mb-5 { margin-top: 1.1rem; }
+.document-sheet .lesson-term { font-weight: 600; }
+
+.document-sheet .lesson-list { margin: 0.5rem 0; padding-left: 1.35rem; list-style: disc; }
+.document-sheet ol.lesson-list { list-style: decimal; }
+.document-sheet .lesson-list li { margin: 0.3rem 0; padding-left: 0.2rem; }
+.document-sheet .lesson-list li::marker { color: #6b7280; }
+
+.lesson-time { display: flex; gap: 3px; margin: 0.25rem 0 0.5rem; }
+.lesson-time span {
+  flex-basis: 0;
+  min-width: 1.4rem;
+  padding: 0.2rem 0;
+  border-top: 4px solid #dc2626;
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.document-sheet .lesson-stages { margin: 0; padding: 0; list-style: none; }
+.document-sheet .lesson-stages > li {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr);
+  gap: 0 1rem;
+  margin: 0;
+  padding: 0.7rem 0;
+  border-top: 1px solid #e5e7eb;
+}
+.document-sheet .lesson-stages p { margin: 0; }
+.document-structured-content .lesson-stages__time { color: #6b7280 !important; font-size: 0.88rem; line-height: 1.8; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lesson-stages__name { font-weight: 600; }
+
+.document-sheet .lesson-tasks { margin: 0; padding: 0; list-style: none; counter-reset: task; }
+.document-sheet .lesson-tasks > li { position: relative; margin: 0; padding: 0.7rem 0 0.7rem 2rem; border-top: 1px solid #e5e7eb; counter-increment: task; }
+.document-sheet .lesson-tasks > li:first-child { border-top: 0; padding-top: 0.2rem; }
+.document-sheet .lesson-tasks > li::before { content: counter(task); position: absolute; left: 0; color: #b91c1c; font-weight: 700; font-variant-numeric: tabular-nums; }
+.document-sheet .lesson-tasks p { margin: 0 0 0.35rem; }
+.lesson-tasks__question { font-weight: 600; }
+
+.document-sheet .lesson-marks > div { display: grid; grid-template-columns: 2rem minmax(0, 1fr); padding: 0.5rem 0; border-top: 1px solid #e5e7eb; }
+.document-sheet .lesson-marks > div:first-child { border-top: 0; }
+.document-structured-content .lesson-marks dt { color: #b91c1c !important; font-weight: 700; }
+
+.document-sheet .lesson-formulas > div { padding: 0.7rem 0; border-top: 1px solid #e5e7eb; }
+.document-sheet .lesson-formulas > div:first-child { border-top: 0; }
+.lesson-formulas dt { overflow-x: auto; font-size: 1.12rem; }
+
+.lesson-item { margin-bottom: 1.4rem; }
+.lesson-item__title { font-weight: 600; }
+.document-sheet .lesson-item__title code { margin-left: 0.5rem; padding: 0.1rem 0.4rem; border-radius: 0.25rem; background: #f3f4f6; font-size: 0.85em; font-weight: 500; }
+.document-structured-content .lesson-note { color: #6b7280 !important; font-size: 0.9rem; }
+
+.document-sheet {
+  width: min(820px, calc(100% - 2rem));
   box-sizing: border-box;
-  margin: 1.25rem auto 2rem;
-  padding: 4rem clamp(2rem, 8vw, 8rem) 5rem;
-  border: 1px solid var(--document-line);
-  border-radius: 0.2rem;
+  margin: 1.25rem auto 1.5rem;
+  padding: 2.75rem clamp(1.5rem, 6vw, 4.5rem) 3.5rem;
+  border: 1px solid #e5e7ec;
+  border-radius: 0.5rem;
   background: #ffffff;
 }
 
-.document-workspace .workspace-paper input {
-  color: #111827 !important;
+.document-sheet__head {
+  padding-bottom: 1.1rem;
+  border-bottom: 1px solid #d9dee7;
 }
 
-.document-workspace .workspace-paper > .px-1 > input {
-  color: #111827 !important;
+.document-sheet__title,
+.document-sheet__subtitle {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  padding: 0;
+  resize: none;
+  border: 0;
+  outline: none;
+  background: transparent;
 }
 
-.document-workspace .workspace-paper > .px-1 > p {
-  color: #6b7280 !important;
+.document-sheet__title {
+  color: #111827;
+  font-size: 1.75rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
 }
 
-.document-workspace .workspace-paper input::placeholder {
-  color: #9ca3af;
+.document-sheet__subtitle {
+  margin-top: 0.4rem;
+  color: #4b5563;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+.document-sheet__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 1.25rem;
+  margin-top: 0.75rem;
+  color: #6b7280;
+  font-size: 0.82rem;
 }
 
 .document-workspace .prose-doc {
-  color: #111827;
-  font-size: 0.95rem;
-  line-height: 1.72;
+  color: #1f2937;
+  font-size: 0.975rem;
+  line-height: 1.65;
   max-width: 100%;
-  overflow-wrap: anywhere;
-  word-break: normal;
+  outline: none;
+  overflow-wrap: break-word;
 }
 
 .document-workspace .inline-math {
@@ -1011,38 +1139,43 @@ body {
   font-size: 1em;
 }
 
-.document-workspace .document-editor-body,
-.document-workspace .document-editor-body * {
+.document-workspace .prose-doc > h2,
+.document-workspace .document-structured-content h2 {
+  margin: 1.9rem 0 0.6rem;
   color: #111827 !important;
-  overflow-wrap: anywhere;
-  word-break: normal;
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1.35;
 }
 
-.document-workspace .prose-doc h2 {
-  margin: 2rem 0 0.75rem;
-  color: #111827;
-  font-size: 1.45rem;
-  line-height: 1.25;
+.document-workspace .prose-doc > p {
+  margin: 0.55rem 0;
 }
 
-.document-workspace .prose-doc p {
-  margin: 0.65rem 0;
+.document-workspace .prose-doc > ul,
+.document-workspace .prose-doc > ol {
+  margin: 0.5rem 0;
+  padding-left: 1.35rem;
 }
 
-.document-workspace .prose-doc ul,
-.document-workspace .prose-doc ol {
-  width: auto;
-  max-width: none;
-  margin: 0.8rem 0 1rem 1.5rem;
-  padding-left: 1.75rem;
-  text-align: left;
+.document-workspace .prose-doc > :is(ul, ol) li {
+  margin: 0.3rem 0;
+  padding-left: 0.2rem;
 }
 
-.document-workspace .prose-doc ul {
+.document-workspace .prose-doc > :is(ul, ol) li > p {
+  margin: 0;
+}
+
+.document-workspace .prose-doc > :is(ul, ol) li::marker {
+  color: #9ca3af;
+}
+
+.document-workspace .prose-doc > ul {
   list-style: disc;
 }
 
-.document-workspace .prose-doc ol {
+.document-workspace .prose-doc > ol {
   list-style: decimal;
 }
 
@@ -1053,23 +1186,27 @@ body {
   white-space: pre-wrap;
 }
 
-.document-workspace .prose-doc pre {
-  background: #08090c !important;
-  border: 1px solid #2f333d;
-  border-radius: 0;
-  color: #f4f5f7 !important;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
-  line-height: 1.6;
+.document-workspace .prose-doc pre,
+.document-workspace .document-structured-content pre {
   max-width: 100%;
+  margin: 0.6rem 0;
   overflow-x: auto;
-  padding: 0.8rem;
+  padding: 0.8rem 1rem;
+  border: 1px solid #e5e7eb;
+  border-radius: 0.4rem;
+  background: #f6f7f9 !important;
+  color: #1f2937 !important;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  font-size: 0.85rem;
+  line-height: 1.6;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-.document-workspace .prose-doc pre code {
+.document-workspace .prose-doc pre code,
+.document-workspace .document-structured-content pre code {
   background: transparent !important;
-  color: #f4f5f7 !important;
+  color: #1f2937 !important;
 }
 
 .document-workspace .document-structured-content {
@@ -1081,8 +1218,7 @@ body {
 }
 
 .document-workspace .document-structured-content * {
-  color: #111827 !important;
-  overflow-wrap: anywhere;
+  color: #1f2937 !important;
 }
 
 .document-workspace .document-structured-content .bg-primary {
@@ -1112,37 +1248,6 @@ body {
   color: #ffffff !important;
 }
 
-.document-workspace .document-structured-content pre {
-  background: #08090c !important;
-  border: 1px solid #2f333d;
-  border-radius: 0;
-  color: #f4f5f7 !important;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
-  line-height: 1.6;
-  overflow-x: auto;
-  padding: 0.8rem;
-  white-space: pre-wrap;
-}
-
-.document-workspace .document-structured-content pre code {
-  color: #f4f5f7 !important;
-  background: transparent !important;
-}
-
-/* Structured code blocks sit on the light material paper. Keep their text
- * dark and readable even when broad structured-content color rules apply. */
-.document-workspace .document-structured-content pre.code-block {
-  background: #f3f4f6 !important;
-  border: 1px solid #d1d5db;
-  color: #1f2937 !important;
-}
-
-.document-workspace .document-structured-content pre.code-block code {
-  background: transparent !important;
-  color: #1f2937 !important;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
-}
-
 .document-workspace .document-structured-content table {
   width: 100%;
   border: 1px solid #d1d5db;
@@ -1152,28 +1257,71 @@ body {
 
 .document-workspace .document-structured-content th,
 .document-workspace .document-structured-content td {
-  border: 1px solid #d1d5db;
-  padding: 0.55rem 0.65rem;
+  border: 1px solid #d9dee7;
+  padding: 0.55rem 0.75rem;
   vertical-align: top;
+  overflow-wrap: break-word;
 }
 
-.document-workspace .document-structured-content th {
-  background: #e31e24 !important;
-  color: #ffffff !important;
-  font-weight: 700;
+.document-workspace .document-structured-content.document-structured-content table th,
+.document-workspace .document-structured-content.document-structured-content table th * {
+  background: #f3f4f6 !important;
+  color: #111827 !important;
+  font-weight: 600;
 }
 
 .document-workspace .document-structured-content td {
   background: #ffffff !important;
 }
 
-.document-workspace .document-structured-content tbody tr:nth-child(even) td {
-  background: #fafafa !important;
-}
-
 .document-workspace .document-structured-content th:first-child,
 .document-workspace .document-structured-content th:last-child {
   border-radius: 0 !important;
+}
+
+/* AI help stays at the bottom of the window; the ready-made requests open
+ * when the field is in use. */
+.document-ai {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  padding: 0.6rem 1rem;
+  border-top: 1px solid #d9dee7;
+  background: #ffffff;
+}
+
+.document-ai__form {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.3rem 0.35rem 0.3rem 0.75rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.6rem;
+}
+
+.document-ai__form:focus-within {
+  border-color: #6b7280;
+}
+
+.document-ai__chips {
+  display: none;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin-bottom: 0.5rem;
+}
+
+.document-ai:focus-within .document-ai__chips {
+  display: flex;
+}
+
+@media (max-width: 1023px) {
+  .document-ai { bottom: 4.2rem; } /* above the phone menu */
+}
+@media (min-width: 1024px) {
+  .document-workspace { margin-bottom: -2.5rem; } /* the cabinet's own bottom space */
+}
+@media (max-width: 480px) {
+  .document-workspace__export svg { display: none; }
 }
 
 /* Test workspace: the assessment opens in the same dark document editor shell. */
@@ -1270,63 +1418,6 @@ body {
   opacity: 0.55;
 }
 
-.test-workspace__toolbar {
-  display: flex;
-  min-height: 3rem;
-  align-items: center;
-  gap: 0.15rem;
-  overflow-x: auto;
-  padding: 0.45rem clamp(0.75rem, 2vw, 2rem);
-  background: #ffffff;
-  border-bottom: 1px solid #d9dee7;
-  color: #4b5563;
-}
-
-.test-workspace__toolbar-button {
-  display: inline-flex;
-  height: 2rem;
-  min-width: 2rem;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  border-radius: 0.25rem;
-  background: transparent;
-  color: #4b5563;
-}
-
-.test-workspace__toolbar-button:hover {
-  background: #f3f4f6;
-  color: #111827;
-}
-
-.test-workspace__divider {
-  width: 1px;
-  height: 1.5rem;
-  margin: 0 0.4rem;
-  background: #d9dee7;
-}
-
-.test-workspace__select {
-  display: inline-flex;
-  min-width: 6.6rem;
-  height: 2rem;
-  align-items: center;
-  padding: 0 0.65rem;
-  border-radius: 0.25rem;
-  color: #374151;
-}
-
-.test-workspace__font-size {
-  display: inline-flex;
-  min-width: 2.4rem;
-  height: 2rem;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid #cbd5e1;
-  border-radius: 0.3rem;
-  color: #111827;
-}
-
 .test-workspace__canvas {
   min-height: 0;
   flex: 1;
@@ -1363,14 +1454,13 @@ body {
 }
 
 .test-workspace__paper {
-  width: min(210mm, 100%);
-  min-height: 297mm;
+  width: min(820px, 100%);
   box-sizing: border-box;
   margin: 0 auto;
-  padding: 4rem clamp(2rem, 8vw, 6rem) 5rem;
-  border: 1px solid #d9dee7;
+  padding: 2.75rem clamp(1.5rem, 6vw, 4.5rem) 3.5rem;
+  border: 1px solid #e5e7ec;
+  border-radius: 0.5rem;
   background: #ffffff;
-  box-shadow: 0 18px 60px rgb(15 23 42 / 10%);
 }
 
 .test-workspace__paper-header {
@@ -1382,8 +1472,10 @@ body {
 .test-workspace__paper-header h1 {
   margin: 0;
   color: #111827;
-  font-size: clamp(1.5rem, 3vw, 2.2rem);
-  line-height: 1.2;
+  font-size: clamp(1.45rem, 3vw, 1.75rem);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
 }
 
 .test-workspace__paper-header p {
@@ -1469,7 +1561,8 @@ body {
   margin: 0 0 0.7rem;
   color: #111827;
   font-size: 1.15rem;
-  line-height: 1.3;
+  font-weight: 700;
+  line-height: 1.35;
 }
 
 .practical-workspace__task {
@@ -1495,6 +1588,7 @@ body {
   margin: 0;
   color: #111827;
   font-size: 1rem;
+  font-weight: 600;
   line-height: 1.4;
 }
 
@@ -1540,6 +1634,10 @@ body {
 }
 
 @media (max-width: 700px) {
+  /* Two rows on a phone: the title beside the bell, then the buttons. */
+  .test-workspace__topbar { flex-wrap: wrap; }
+  .test-workspace__actions { width: calc(100% + 3.75rem); margin-right: -3.75rem; flex-wrap: wrap; } /* below the bell */
+
   .test-workspace__actions .test-workspace__icon:nth-child(2),
   .test-workspace__actions .test-workspace__icon:nth-child(3),
   .test-workspace__actions .test-workspace__icon:nth-child(4) {
@@ -1581,7 +1679,6 @@ body {
 
 @media print {
   .test-workspace__topbar,
-  .test-workspace__toolbar,
   .test-workspace__pager {
     display: none;
   }
@@ -2571,8 +2668,8 @@ body {
     min-height: 3.6rem;
   }
 
-  .document-workspace__actions .document-workspace__icon:nth-child(2),
-  .document-workspace__actions .document-workspace__icon:nth-child(3) {
+  .document-workspace__icon.is-optional,
+  .document-workspace__state {
     display: none;
   }
 
@@ -2580,63 +2677,57 @@ body {
     padding-inline: 0.55rem;
   }
 
-  .document-workspace .workspace-paper > .px-1 {
+  .document-sheet {
     width: calc(100% - 1rem);
-    min-height: 297mm;
-    margin: 0.75rem auto 1.5rem;
-    padding: 2.5rem 1rem 3.5rem;
+    margin: 0.75rem auto 1rem;
+    padding: 1.5rem 1.1rem 2.5rem;
   }
+
+  .document-sheet__title { font-size: 1.45rem; }
+  .document-sheet .lesson-stages > li { grid-template-columns: minmax(0, 1fr); }
 
 }
 
 @media print {
+  .cabinet > aside,
+  .cabinet > nav,
+  .document-outline,
+  .notification-bell,
   .document-workspace__topbar,
-  .document-workspace .workspace-toolbar,
-  .document-workspace .document-ruler {
+  .document-ai {
     display: none !important;
   }
 
-  .document-workspace,
-  .document-workspace__canvas,
-  .document-workspace .workspace-paper {
-    min-height: auto;
-    overflow: visible;
-    background: #ffffff;
-    color: #111827;
-    box-shadow: none;
-  }
+  .cabinet > main { padding: 0 !important; }
 
-  .document-workspace .prose-doc,
-  .document-workspace .workspace-paper input {
-    color: #111827;
+  .document-workspace { min-height: auto; background: #ffffff; }
+  .document-layout { display: block; width: 100%; }
+  .document-sheet h2 { break-after: avoid; }
+  .document-sheet :is(pre, tr, figure, li) { break-inside: avoid; }
+
+  .document-sheet {
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
   }
 }
 
 /* ---------------------------------------------------------------------------
- * 3D buttons — one glossy, pressable look for every button. A light top
- * edge, a soft shade at the bottom and a solid lip underneath; pressing
- * pushes the button down onto its lip. Colours come from the variables, so
- * a variant only swaps those. Only links and buttons move: the same look on
- * a badge stays still.
+ * Main buttons: one flat, solid look for every button. Colours come from the
+ * variables, so a variant only swaps those. (The class keeps its old name.)
  * ------------------------------------------------------------------------- */
 .btn-3d {
-  --b1: #ff5c55; --b2: #dc2626; --b3: #c41d1d; --lip: #8f1414; --glow: rgba(220, 38, 38, 0.5);
-  --ink: #fff; --h: 4px;
+  --fill: #dc2626; --ink: #fff;
   color: var(--ink);
-  background-image: linear-gradient(180deg, var(--b1), var(--b2) 58%, var(--b3));
-  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.45), inset 0 -5px 8px -5px rgba(0, 0, 0, 0.28),
-    0 var(--h) 0 0 var(--lip), 0 calc(var(--h) + 9px) 18px -8px var(--glow);
-  transition: transform 0.14s ease, box-shadow 0.14s ease, filter 0.14s ease;
+  background-color: var(--fill);
+  transition: filter 0.14s ease;
 }
-.btn-3d-sm { --h: 2.5px; }
-.btn-3d-white { --b1: #fff; --b2: #fff; --b3: #ffeceb; --lip: #e3b9b6; --glow: rgba(70, 8, 8, 0.35); --ink: var(--color-primary); }
-.btn-3d-gold { --b1: #ffe27a; --b2: #fbbf24; --b3: #f2a90f; --lip: #a85a08; --glow: rgba(120, 53, 15, 0.45); --ink: #5b0f14; }
-.btn-3d-blue { --b1: #4fc0f2; --b2: #229ed9; --b3: #1b8dc4; --lip: #14648d; --glow: rgba(34, 158, 217, 0.5); }
-:is(a, button).btn-3d:hover { transform: translateY(-2px); filter: brightness(1.05); }
-:is(a, button).btn-3d:active {
-  transform: translateY(calc(var(--h) - 1px));
-  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.3), inset 0 3px 6px rgba(0, 0, 0, 0.2), 0 1px 0 0 var(--lip);
-}
+.btn-3d-white { --fill: #fff; --ink: var(--color-primary); }
+.btn-3d-gold { --fill: #fbbf24; --ink: #5b0f14; }
+.btn-3d-blue { --fill: #1b8dc4; }
+:is(a, button).btn-3d:hover { filter: brightness(0.93); }
+:is(a, button).btn-3d:active { filter: brightness(0.86); }
 :is(a, button).btn-3d:focus-visible { outline: 3px solid rgba(251, 191, 36, 0.85); outline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) { .btn-3d { transition: none; } }
 
@@ -2654,3 +2745,27 @@ body {
     padding-right: 5.25rem;
   }
 }
+
+/* ---------------------------------------------------------------------------
+ * The cabinet (/dashboard): a working tool, so neutral greys, thin borders and
+ * flat controls. Red stays for the main action and the current item. The New
+ * Year look lives on the public pages only; the pictures stand in the tiles,
+ * lists and menu in place of line icons.
+ * ------------------------------------------------------------------------- */
+.cabinet {
+  --color-background: #f5f6f8;
+  --color-surface-muted: #f3f4f6;
+  --color-text-primary: #17191f;
+  --color-text-secondary: #525866;
+  --color-text-tertiary: #7a8191;
+  --color-border: #d5d9e0;
+  --color-border-light: #e5e7ec;
+  --color-primary-50: #fef3f2;
+  color: var(--color-text-primary);
+}
+.cabinet .btn-3d-white { border: 1px solid var(--color-border); --ink: var(--color-text-primary); }
+.cabinet :is(a, button).btn-3d:focus-visible { outline-color: var(--color-primary); outline-width: 2px; }
+/* Raised "lip" shadows of the older cards. */
+.cabinet [class*="0_0_var(--color-border-light)"],
+.cabinet [class*="0_0_var(--color-primary-50)"] { box-shadow: none; }
+body:has(.cabinet) .winter-motion { display: none; }

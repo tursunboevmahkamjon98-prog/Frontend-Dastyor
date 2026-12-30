@@ -17,7 +17,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         <HangingStars />
         <SnowEdge flip className="pointer-events-none absolute inset-x-0 bottom-0 z-0 h-8 w-full" />
 
-        <Link href="/" className="relative z-10 flex items-center gap-2.5 self-start rounded-2xl bg-white px-3 py-1.5 shadow-[0_3px_0_0_rgba(70,8,8,0.3)]">
+        <Link href="/" className="relative z-10 flex items-center gap-2.5 self-start rounded-2xl bg-white px-3 py-1.5 shadow-none">
           <img src="/brand/rahnamo-mark-tight.png" alt="" className="h-10 w-auto" />
           <span className="text-lg font-bold text-text-primary">Rahnamo</span>
         </Link>
@@ -38,7 +38,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
       <div className="relative flex flex-1 flex-col items-center justify-center px-4 pb-8 pt-20 sm:px-6 lg:pb-5 lg:pt-16">
         <LocaleSwitcher className="absolute right-4 top-4 sm:right-6 sm:top-6" />
         <div className="relative w-full max-w-sm" style={{ animation: "landing-reveal 0.5s ease-out both" }}>
-          <Image src="/hero/sahna.webp" alt="" width={1500} height={952} unoptimized className="pointer-events-none absolute -top-7 right-0 h-auto w-40 lg:hidden" />
+          <Image src="/hero/sahna-tekis.svg" alt="" width={1500} height={947} unoptimized className="pointer-events-none absolute -top-7 right-0 h-auto w-40 lg:hidden" />
           {children}
         </div>
       </div>

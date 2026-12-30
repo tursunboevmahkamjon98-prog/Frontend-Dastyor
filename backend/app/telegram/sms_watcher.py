@@ -39,6 +39,7 @@ from app.telegram import service, topup
 from app.telegram import watcher_extras as wx
 from app.telegram.api import TelegramApiError, TelegramClient, TelegramTransportError
 from app.telegram.config import get_telegram_settings
+from app.telegram.material_library import CB as CB_LIBRARY, MaterialLibrary
 from app.telegram.material_maker import CB as CB_MAKE, MaterialMaker
 from app.telegram.ocr import (
     ReceiptScan, cross_check, extract_amount, extract_datetime_text, scan_receipt,
@@ -69,7 +70,7 @@ KEYBOARD = {
         [{"text": LABEL_WEEK}, {"text": LABEL_MONTH}],
         [{"text": LABEL_TOPUP}, {"text": LABEL_PENDING}],
         [{"text": LABEL_SEARCH}, {"text": LABEL_BROADCAST}],
-        [{"text": wx.T_CREATE}],
+        [{"text": wx.T_CREATE}, {"text": wx.T_MATERIALS}],
     ],
     "resize_keyboard": True,
     "is_persistent": True,
@@ -78,7 +79,7 @@ KEYBOARD = {
 
 MENU_LABELS = {
     LABEL_WEEK, LABEL_MONTH, LABEL_TOPUP, LABEL_PENDING, LABEL_SEARCH, LABEL_BROADCAST,
-    wx.T_CREATE, wx.T_TOPUP, wx.T_TARIFFS, wx.T_BALANCE, wx.T_HISTORY, wx.T_LINK, wx.T_LINK_OLD, wx.T_ADMIN, wx.T_LOGOUT,
+    wx.T_CREATE, wx.T_MATERIALS, wx.T_TOPUP, wx.T_TARIFFS, wx.T_BALANCE, wx.T_HISTORY, wx.T_LINK, wx.T_LINK_OLD, wx.T_ADMIN, wx.T_LOGOUT,
 }
 
 CB_CREDIT_OK = "swcredit:ok"
@@ -264,6 +265,7 @@ class SmsWatcherBot:
         self._broadcasts: dict[str, str] = {}
         # "Make a material" conversation and its running generations.
         self.maker = MaterialMaker(self)
+        self.library = MaterialLibrary(self.maker)
 
     def request_stop(self) -> None:
         self._stopping.set()
@@ -834,7 +836,8 @@ class SmsWatcherBot:
         await self.client.send_message(
             chat_id,
             text_body or wx.welcome_text(account.full_name if account else None),
-            reply_markup=wx.teacher_keyboard(account is not None),
+            reply_markup=(KEYBOARD if chat_id == self.settings.TELEGRAM_SMS_WATCHER_TRUSTED_ID
+                          else wx.teacher_keyboard(account is not None)),
         )
 
     async def _show_balance(self, chat_id: int) -> None:
@@ -874,14 +877,16 @@ class SmsWatcherBot:
         )
 
     async def _start_link(self, chat_id: int, then_topup: int | None | bool = False,
-                          intro: str = "", then_create: bool = False) -> None:
+                          intro: str = "", then_create: bool = False,
+                          then_library: bool = False) -> None:
         """Log the chat in to a Rahnamo account (phone + password).
         ``then_topup`` (False, or a tariff in somoni / None for "any
         amount") continues straight into the top-up once logged in."""
         if await service.account_for_chat(chat_id) is not None:
             await self._teacher_menu(chat_id, "Шумо аллакай ба ҳисоб ворид шудаед ✅")
             return
-        self._link[chat_id] = {"stage": "phone", "then_topup": then_topup, "then_create": then_create}
+        self._link[chat_id] = {"stage": "phone", "then_topup": then_topup, "then_create": then_create,
+                               "then_library": then_library}
         await self.client.send_message(
             chat_id,
             intro + "Рақами телефонеро, ки бо он дар Rahnamo сабти ном кардаед, нависед (масалан: 928415552).\n\n"
@@ -951,6 +956,8 @@ class SmsWatcherBot:
                 await self._start_self_topup(chat_id, preset_somoni=then)
             elif state.get("then_create"):
                 await self.maker.start(chat_id)
+            elif state.get("then_library"):
+                await self.library.open(chat_id)
             return
         await self._teacher_menu(chat_id, replies.get(result.outcome, "Пайваст кардан нашуд."))
 
@@ -1196,6 +1203,10 @@ class SmsWatcherBot:
             await self.maker.handle_callback(chat_id, callback_id, data, message.get("message_id"))
             return
 
+        if data.startswith(CB_LIBRARY):
+            await self.library.handle_callback(chat_id, callback_id, data, message.get("message_id"))
+            return
+
         # Self-serve top-up callbacks: open to ANY sender, since these are
         # the ordinary-teacher flow, not the admin one.
         if data.startswith("tariff:"):
@@ -1345,6 +1356,9 @@ class SmsWatcherBot:
         if stripped_text in (wx.T_CREATE, "/create"):
             await self.maker.start(chat_id)
             return
+        if stripped_text in (wx.T_MATERIALS, "/materials"):
+            await self.library.open(chat_id)
+            return
 
         if chat_id in self._selftopup:
             await self.handle_self_topup_message(chat_id, message)
@@ -1352,7 +1366,11 @@ class SmsWatcherBot:
         if chat_id in self._link:
             await self._handle_link_step(chat_id, message)
             return
-        if self.maker.wants_text(chat_id):
+        # The admin's bank SMS stays a bank SMS, also while the bot is
+        # waiting for the topic of a lesson: a payment must not be missed.
+        is_bank_sms = (sender_id == self.settings.TELEGRAM_SMS_WATCHER_TRUSTED_ID
+                       and extract_amount(text_body)[1] is not None)  # has a currency
+        if self.maker.wants_text(chat_id) and not is_bank_sms:
             await self.maker.handle_topic(chat_id, message)
             return
 
@@ -1467,6 +1485,7 @@ class SmsWatcherBot:
             finally:
                 report_task.cancel()
                 feed_task.cancel()
+                await self.library.aclose()
                 await self.maker.aclose()
         finally:
             await self.client.aclose()

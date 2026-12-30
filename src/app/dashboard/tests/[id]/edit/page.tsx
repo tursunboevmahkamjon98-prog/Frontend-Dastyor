@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { materialsApi, ApiError } from "@/lib/api";
 import { useT } from "@/lib/i18n";
+import type { MessageKey } from "@/lib/messages";
 
 
 
@@ -36,17 +37,17 @@ interface Question {
   image?: string;
 }
 
-const TYPE_LABELS: Record<QuestionType, string> = {
-  multiple_choice: "Один правильный ответ",
-  true_false: "Верно / Неверно",
-  multiple_select: "Несколько правильных",
-  open_ended: "Развёрнутый ответ",
+const TYPE_LABELS: Record<QuestionType, MessageKey> = {
+  multiple_choice: "value.testTypeMultipleChoice",
+  true_false: "value.testTypeTrueFalse",
+  multiple_select: "value.testTypeMultipleSelect",
+  open_ended: "value.testTypeOpenEnded",
 };
 
-const DIFFICULTY_LABELS: Record<string, string> = {
-  easy: "Лёгкий",
-  medium: "Средний",
-  hard: "Сложный",
+const DIFFICULTY_LABELS: Record<string, MessageKey> = {
+  easy: "value.levelEasy",
+  medium: "value.levelMedium",
+  hard: "value.levelHard",
 };
 const DIFFICULTIES = ["easy", "medium", "hard"];
 
@@ -353,7 +354,7 @@ export default function TestEditorPage() {
                       >
                         {(Object.keys(TYPE_LABELS) as QuestionType[]).map((k) => (
                           <option key={k} value={k}>
-                            {TYPE_LABELS[k]}
+                            {t(TYPE_LABELS[k])}
                           </option>
                         ))}
                       </select>
@@ -369,7 +370,7 @@ export default function TestEditorPage() {
                       >
                         {DIFFICULTIES.map((d) => (
                           <option key={d} value={d}>
-                            {DIFFICULTY_LABELS[d]}
+                            {t(DIFFICULTY_LABELS[d])}
                           </option>
                         ))}
                       </select>

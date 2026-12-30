@@ -84,6 +84,9 @@ TOPIC_MIN, TOPIC_MAX = 3, 200
 BOOK_TIMEOUT = 240        # opening a scanned book for the first time is slow
 GENERATE_TIMEOUT = 25 * 60
 PROGRESS_SECONDS = 15
+# A busy AI puts the order in the backend's queue, which gives up after 24 hours.
+ORDER_POLL_SECONDS = 15
+ORDER_TIMEOUT = 25 * 3600
 JOBS_STATE_KEY = "sms_watcher:create_jobs"
 
 # What the website sends when the teacher leaves its lesson-design panel alone.
@@ -384,7 +387,7 @@ class MaterialMaker:
             headers = {"Authorization": f"Bearer {create_access_token(account.user_id)}"}
             book = await self._find_book(headers, draft)
             stage["text"] = "✍️ AI маводро менависад…"
-            outcome = await self._generate(headers, draft, book)
+            outcome = await self._generate(headers, draft, book, stage)
             self._last[chat_id] = draft
             stage["text"] = "📄 Файлҳоро омода мекунам…"
             unsent = await self._send_files(chat_id, headers, draft, outcome)
@@ -430,7 +433,7 @@ class MaterialMaker:
                 await self.client.call("sendChatAction", {"chat_id": chat_id, "action": "upload_document"})
             except Exception:
                 pass  # only the "sending a file" hint under the bot's name
-            await asyncio.sleep(PROGRESS_SECONDS)
+            await asyncio.sleep(stage.get("pause", PROGRESS_SECONDS))
 
     async def _find_book(self, headers: dict, draft: Draft) -> dict | None:
         """The school book for this class and subject, or None: a subject
@@ -448,7 +451,7 @@ class MaterialMaker:
             logger.warning(f"[material_maker] book lookup failed: {type(e).__name__}: {e}")
         return None
 
-    async def _generate(self, headers: dict, draft: Draft, book: dict | None) -> Outcome:
+    async def _generate(self, headers: dict, draft: Draft, book: dict | None, stage: dict) -> Outcome:
         body = {
             "topic": draft.topic, "subject": SUBJECTS[draft.subject][0],
             "language": LANGUAGES[draft.language][0], "level": "Средний",
@@ -462,6 +465,7 @@ class MaterialMaker:
             body.update(source_id=book["source_id"], scope="all")
             body["teacher_context"] += f"\nSelected book: {book['title']}"
 
+        order_id = None
         try:
             async with asyncio.timeout(GENERATE_TIMEOUT):
                 async with self.http.stream("POST", path, headers=headers, json=body) as r:
@@ -478,15 +482,43 @@ class MaterialMaker:
                             raise MakeError(self._refusal(event.get("status")))
                         if event.get("type") == "complete":
                             outcome = Outcome(content=event.get("content") or {}, ids=event.get("ids") or {})
+                            if event.get("order_id"):
+                                order_id = event["order_id"]
+                                break
                             if not outcome.ids:
                                 raise MakeError(self._refusal(None))
                             return outcome
         except (httpx.HTTPError, TimeoutError, ValueError) as e:
             logger.error(f"[material_maker] stream broke: {type(e).__name__}: {e}")
+        if order_id:
+            stage.update(text="🕒 Ҳоло дархостҳо зиёданд. Маводи шумо дар навбат аст, худаш тайёр мешавад.",
+                         pause=60)
+            return await self._wait_for_order(headers, order_id, outcome)
         raise MakeError(
             "Алоқа бо сервер канда шуд. Агар мавод сохта нашуда бошад, пул ба балансатон бармегардад. "
             f"Агар тайёр шуда бошад, он дар сомона аст: {wx.SITE_URL}/dashboard/lessons"
         )
+
+    async def _wait_for_order(self, headers: dict, order_id: str, outcome: Outcome) -> Outcome:
+        """The materials are paid and wait in the backend's queue; `outcome`
+        holds the ones that were made before."""
+        until = time.monotonic() + ORDER_TIMEOUT
+        while time.monotonic() < until:
+            await asyncio.sleep(ORDER_POLL_SECONDS)
+            try:
+                r = await self.http.get(f"/api/materials/generation-orders/{order_id}", headers=headers)
+                r.raise_for_status()
+                order = r.json()
+            except (httpx.HTTPError, ValueError) as e:
+                logger.warning(f"[material_maker] order {order_id}: {type(e).__name__}: {e}")
+                continue
+            if order["status"] == "done":
+                outcome.ids.update(order["ids"])
+                outcome.content.update(order["content"])
+                break
+        if not outcome.ids:
+            raise MakeError(self._refusal(None))
+        return outcome
 
     @staticmethod
     def _refusal(status: int | None) -> str:
@@ -507,24 +539,25 @@ class MaterialMaker:
                 continue
             for fmt in _FORMATS.get(kind, ("docx", "pdf")):
                 try:
-                    await self._send_file(chat_id, headers, draft, kind, fmt, outcome.content.get(kind) or {})
+                    await self.send_file(chat_id, headers, kind, fmt, outcome.content.get(kind) or {},
+                                         draft.topic, LANGUAGES[draft.language][0])
                 except Exception as e:
                     logger.error(f"[material_maker] {kind}.{fmt} not sent: {type(e).__name__}: {e}")
                     unsent.append(f"{TYPE_LABEL[kind]} ({fmt.upper()})")
         return unsent
 
-    async def _send_file(self, chat_id: int, headers: dict, draft: Draft, kind: str, fmt: str,
-                         content: dict) -> None:
+    async def send_file(self, chat_id: int, headers: dict, kind: str, fmt: str, content: dict,
+                        topic: str, language: str) -> None:
         r = await self.http.post(f"/api/materials/download-{fmt}", headers=headers, json={
-            "material_type": kind, "content": content, "language": LANGUAGES[draft.language][0],
+            "material_type": kind, "content": content, "language": language,
         })
         r.raise_for_status()
         label = TYPE_LABEL[kind].split(" ", 1)[1]
-        safe = "".join(c if c.isalnum() or c in " -" else " " for c in f"{label} - {draft.topic}")
+        safe = "".join(c if c.isalnum() or c in " -" else " " for c in f"{label} - {topic}")
         name = " ".join(safe.split())[:80].strip()
         await self.client.call(
             "sendDocument",
-            {"chat_id": chat_id, "caption": f"{TYPE_LABEL[kind]} · {draft.topic}"},
+            {"chat_id": chat_id, "caption": f"{TYPE_LABEL[kind]} · {topic}"},
             files={"document": (f"{name}.{fmt}", r.content, _MIME[fmt])},
         )
 
@@ -575,7 +608,7 @@ class MaterialMaker:
                 await self.client.send_message(
                     chat_id,
                     "⚠️ Бот аз нав оғоз шуд ва сохтани маводатон қатъ гардид. Агар мавод сохта нашуда бошад, "
-                    "пул ба балансатон бармегардад. Агар тайёр шуда бошад, он дар сомона аст.",
+                    "пул ба балансатон бармегардад. Агар тайёр шуда ё дар навбат бошад, он дар сомона пайдо мешавад.",
                     reply_markup={"inline_keyboard": [
                         [_button("✨ Аз нав сохтан", "new")],
                         [{"text": "🌐 Маводҳои ман", "url": f"{wx.SITE_URL}/dashboard/lessons"}]]},

@@ -22,7 +22,7 @@ from reportlab.platypus import (BaseDocTemplate, Flowable, Frame, KeepTogether, 
                                 Spacer, Table, TableStyle)
 
 from app.export_builder import (CODE_FONT, FONT_NAME, FONT_NAME_BOLD, MATH_FONT, MATH_FONT_BOLD,
-                                Paragraph, _display_subject, _format_grade, _math_inline, _pdf_code_card,
+                                Paragraph, _display_subject, _format_grade, _math_inline, _math_lines, _code_markup, _pdf_code_card,
                                 _pdf_concept_card_grid)
 from app.lecture_builder import (_Design, _formula_block, _split_definition,
                                  _split_main_content, _uid, _visual)
@@ -165,13 +165,18 @@ def _section(n: int, label: str, s: _Style, width: float) -> Table:
 
 
 def _bullets(items: list, s: _Style, box: bool = False) -> Table:
-    rows = [[_Mark(s, box), Paragraph(_math_inline(str(it), size=s.size), s.p())] for it in items]
+    rows = [[_Mark(s, box), Paragraph(_math_lines(it, size=s.size), s.p())] for it in items]
     t = Table(rows, colWidths=[16, None])
     t.setStyle(TableStyle([('VALIGN', (0, 0), (-1, -1), 'TOP'),
                            ('LEFTPADDING', (0, 0), (-1, -1), 0), ('RIGHTPADDING', (0, 0), (-1, -1), 0),
                            ('TOPPADDING', (0, 0), (0, -1), 4), ('TOPPADDING', (1, 0), (1, -1), 0),
                            ('BOTTOMPADDING', (0, 0), (-1, -1), 3)]))
     return t
+
+
+def _with_code(task: dict) -> str:
+    code = str(task.get('code') or '').strip('\n')
+    return f"{task['problem']}\n{code}" if code else str(task['problem'])
 
 
 def _cap(text: str) -> str:
@@ -411,14 +416,16 @@ def build(content: dict, words: dict, language: str, family: str) -> io.BytesIO:
     if worked:
         story += sec(words['worked_examples'])
         for it in worked:
-            story.append(_box([Paragraph(_math_inline(str(it['problem']), size=s.size), s.p(after=4)),
+            code = str(it.get('code') or '').strip('\n')
+            story.append(_box([Paragraph(_math_lines(it['problem'], size=s.size), s.p(after=4)),
+                               *([Paragraph(_code_markup(code), s.p(9, CODE_FONT, leading=13, after=5))] if code else []),
                                Paragraph(words['solution'].upper(), s.p(7.5, s.bold, s.accent, 10)),
-                               Paragraph(_math_inline(str(it.get('solution') or ''), size=s.size),
+                               Paragraph(_math_lines(it.get('solution'), size=s.size),
                                          s.p(color=MUTED))], border=LINE))
             story.append(Spacer(1, 6))
     drills = [it for it in (content.get('practice_problems') or []) if isinstance(it, dict) and it.get('problem')]
     if drills:
-        story += sec(words['practice_problems']) + [_bullets([d['problem'] for d in drills], s), Spacer(1, 10)]
+        story += sec(words['practice_problems']) + [_bullets([_with_code(d) for d in drills], s), Spacer(1, 10)]
 
     # classroom work
     pair = str(content.get('pair_work') or '').strip()

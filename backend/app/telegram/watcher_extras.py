@@ -31,6 +31,7 @@ SITE_URL = "https://rahnamo.tj"
 # --------------------------------------------------------------------
 
 T_CREATE = "✨ Сохтани мавод"
+T_MATERIALS = "📂 Маводҳои ман"
 T_TOPUP = "💰 Пур кардани баланс"
 T_TARIFFS = "🎁 Тарифҳо ва аксия"  # removed from the menu; old keyboards still send it
 T_BALANCE = "💳 Баланси ман"
@@ -43,6 +44,7 @@ T_LOGOUT = "🚪 Баромад аз ҳисоб"
 TEACHER_COMMANDS = [
     ("start", "Менюи асосӣ"),
     ("create", "Сохтани мавод: конспект, тест, презентатсия"),
+    ("materials", "Маводҳои ман"),
     ("pay", "Пур кардани баланс"),
     ("balance", "Баланси ман"),
     ("history", "Пардохтҳои ман"),
@@ -53,7 +55,7 @@ TEACHER_COMMANDS = [
 
 def teacher_keyboard(linked: bool) -> dict:
     rows = [
-        [{"text": T_CREATE}],
+        [{"text": T_CREATE}, {"text": T_MATERIALS}],
         [{"text": T_TOPUP}],
         [{"text": T_BALANCE}, {"text": T_HISTORY}],
         [{"text": T_ADMIN}, {"text": T_LOGOUT}] if linked else [{"text": T_LINK}, {"text": T_ADMIN}],
@@ -72,6 +74,7 @@ def welcome_text(name: str | None) -> str:
         f"{hello}\n\n"
         "Ин боти расмии Rahnamo аст. Дар ин ҷо шумо метавонед:\n"
         "• конспект, лексия, тест, презентатсия ва супориши амалӣ созед,\n"
+        "• маводҳои пештараатонро ёбед ва аз нав гиред,\n"
         "• балансатонро бо чек пур кунед,\n"
         "• баланс ва пардохтҳои худро бинед.\n\n"
         "Тугмаҳои поёнро истифода баред."

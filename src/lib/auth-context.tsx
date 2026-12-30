@@ -21,7 +21,7 @@ interface AuthContextValue {
   
   
   
-  loginWithGoogle: (credential: string) => Promise<void>;
+  loginWithGoogle: (credential: string, language?: string) => Promise<void>;
   logout: () => void;
   setUser: (user: UserOut) => void;
 }
@@ -118,8 +118,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(res.user);
   }
 
-  async function loginWithGoogle(credential: string) {
-    const res = await authApi.google(credential);
+  async function loginWithGoogle(credential: string, language?: string) {
+    const res = await authApi.google(credential, language);
     setToken(res.access_token);
     setRefreshToken(res.refresh_token);
     setUser(res.user);

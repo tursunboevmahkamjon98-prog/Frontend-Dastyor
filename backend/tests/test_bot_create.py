@@ -133,6 +133,87 @@ async def cleanup():
     await sql("DELETE FROM users WHERE id=:u", u=UID)
 
 
+async def library_checks(bot, me, tg):
+    from app.models import Konspekt, Presentation, Test, User
+
+    async def settle():
+        await asyncio.wait_for(bot.library._tasks[CHAT], 120)
+
+    async def tap(label):
+        await me.tap(label)
+        await settle()
+
+    def labels():
+        return [b["text"] for b in tg.buttons()]
+
+    print("\n10. My materials")
+    for table in ("konspekts", "lectures", "tests", "presentations", "practical_tasks"):
+        await sql(f"DELETE FROM {table} WHERE owner_id=:u", u=UID)
+    await me.say(wx.T_MATERIALS)
+    await settle()
+    check("empty library offers to make one", "ягон мавод надоред" in tg.texts()[-1] and wx.T_CREATE in labels())
+
+    other = str(uuid.uuid4())
+    body = json.dumps({"main_content": "Матн", "language": "Таджикский", "questions": [], "slides": [
+        {"title": "Слайд", "bullet_points": ["Матн"]}]}, ensure_ascii=False)
+    async with async_session() as db:
+        db.add(User(id=other, full_name="Other", phone=PHONE[:-2] + "xx", hashed_password="x"))
+        await db.flush()
+        for i in range(10):
+            db.add(Konspekt(title=f"Мавзӯи {i}", subject="Биология", grade="7 класс", content=body, owner_id=UID))
+        db.add(Test(title="Атомҳо", subject="Химия", grade="8 класс", questions_json=body, owner_id=UID))
+        db.add(Presentation(title="Вулқонҳо", subject="География", grade="10 класс", slides_json=body, owner_id=UID))
+        db.add(Konspekt(id="f" * 36, title="Бегона", subject="Биология", grade="7 класс", content=body, owner_id=other))
+        await db.commit()
+    try:
+        await me.say("/materials")
+        await settle()
+        check("all of mine, nobody else's", "ман: 12" in tg.texts()[-1], tg.texts()[-1].split("\n")[0])
+        check("first page of two", "1 / 2" in labels() and sum("· " in x for x in labels()) == 8, str(labels()))
+        await tap("▶️")
+        check("second page", "2 / 2" in labels() and sum("· " in x for x in labels()) == 4)
+        await tap("Синф")
+        check("only classes I have, in order", labels()[:3] == ["Синфи 7 (10)", "Синфи 8 (1)", "Синфи 10 (1)"], str(labels()))
+        await tap("Синфи 7")
+        check("class filter", "филтр: 10" in tg.texts()[-1] and "✔️ Синфи 7" in labels())
+        await tap("Фан")
+        check("other filters narrow the choices", labels()[0] == "Биология (10)" and "Химия" not in str(labels()))
+        await tap("Бозгашт")
+        await tap("Тоза")
+        await tap("Навъ")
+        await tap("Презентатсия")
+        check("type filter", "филтр: 1" in tg.texts()[-1])
+        before = await balance()
+        await tap("Вулқонҳо")
+        check("card", "Фан: География" in tg.texts()[-1] and labels()[0] == "📊 PowerPoint", tg.texts()[-1].replace("\n", " | "))
+        tg.files.clear()
+        await tap("PowerPoint")
+        check("PowerPoint again, free", [f[0] for f in tg.files] == ["Презентатсия - Вулқонҳо.pptx"] and await balance() == before)
+        bot.library._views.clear()  # the bot restarted
+        await tap("Рӯйхат")
+        check("back to the list, also after a restart", "ман: 12" in tg.texts()[-1])
+        await tap("Навъ")
+        await tap("Тест")
+        await tap("Атомҳо")
+        tg.files.clear()
+        await tap("Word")
+        await tap("PDF")
+        check("Word and PDF of a test", len(tg.files) == 2 and tg.files[1][1][:4] == b"%PDF", str([f[0] for f in tg.files]))
+        tg.files.clear()
+        await me.tap_data("ml:get:konspekt:" + "f" * 36 + ":docx")
+        await settle()
+        check("another teacher's material stays closed", not tg.files and "ёфт нашуд" in tg.texts()[-1])
+        good, bot.maker._http = bot.maker._http, httpx.AsyncClient(base_url="http://127.0.0.1:9", timeout=5)
+        await me.say(wx.T_MATERIALS)
+        await settle()
+        await bot.maker._http.aclose()
+        bot.maker._http = good
+        check("backend down: told so", "Ҳозир нашуд" in tg.texts()[-1])
+    finally:
+        await sql("DELETE FROM konspekts WHERE owner_id=:u", u=other)
+        await sql("DELETE FROM users WHERE id=:u", u=other)
+
+
 async def main():
     from app.models import User
     async with async_session() as db:
@@ -250,6 +331,7 @@ async def main():
               f"taken to {taken}, now {await balance()}, saved {made}")
         check("remembered for the next start", CHAT in json.loads(await service.get_state(mm.JOBS_STATE_KEY)))
         await service.set_state(mm.JOBS_STATE_KEY, "[]")
+        await library_checks(bot, me, tg)
         too_long = [p["reply_markup"] for _, p in tg.log if any(
             len(b.get("callback_data", "").encode()) > 64
             for row in (p.get("reply_markup") or {}).get("inline_keyboard", []) for b in row)]

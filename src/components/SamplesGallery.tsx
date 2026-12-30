@@ -97,8 +97,8 @@ export default function SamplesGallery() {
               onClick={() => setSelected(sample)}
               aria-pressed={active}
               className={`flex w-32 shrink-0 snap-start flex-col items-center gap-1 rounded-3xl border-2 px-2 pb-3 pt-2.5 text-center transition duration-200 sm:w-auto lg:flex-row lg:gap-2.5 lg:px-3 lg:py-2 lg:text-left ${active
-                ? "border-primary bg-white shadow-[0_4px_0_0_var(--color-primary),0_18px_30px_-14px_rgba(220,38,38,0.4)]"
-                : "border-border-light bg-white shadow-[0_3px_0_0_var(--color-border-light)] hover:-translate-y-0.5 hover:border-primary/30"
+                ? "border-primary bg-white shadow-[0_18px_30px_-14px_rgba(220,38,38,0.4)]"
+                : "border-border-light bg-white shadow-none hover:-translate-y-0.5 hover:border-primary/30"
               }`}
             >
               <Art3D name={sample.id} size={60} className={`transition duration-200 ${active ? "scale-110" : ""}`} />
@@ -120,7 +120,7 @@ export default function SamplesGallery() {
           <div className="mt-6 flex flex-wrap gap-3">
             <Link
               href="/register"
-              className="group inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-bold text-text-primary shadow-[0_4px_0_0_rgba(0,0,0,0.18)] transition hover:-translate-y-0.5 active:translate-y-0.5"
+              className="group inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-bold text-text-primary shadow-none transition hover:-translate-y-0.5 active:translate-y-0.5"
             >
               {t("landing.samples.cta")}
               <ArrowRight className="h-4 w-4 transition group-hover:translate-x-0.5" />

@@ -140,6 +140,18 @@ def _add_formula_card(doc, formula: str, explanation: str, color_rgb: RGBColor):
         p.paragraph_format.space_after = Pt(5)
 
 
+def _add_code_lines(paragraph, code: str, color: RGBColor):
+    lines = code.expandtabs(4).splitlines() or ['']
+    for i, line in enumerate(lines):
+        run = paragraph.add_run(line if line else ' ')
+        run.font.size = Pt(10)
+        run.font.name = 'Consolas'
+        run.font.color.rgb = color
+        run._element.rPr.rFonts.set(qn('w:eastAsia'), 'Consolas')
+        if i < len(lines) - 1:
+            run.add_break()
+
+
 def _add_code_card(doc, code: str, language: str, explanation: str, accent_rgb: RGBColor):
     badge = doc.add_paragraph()
     badge.paragraph_format.space_before = Pt(6)
@@ -156,15 +168,7 @@ def _add_code_card(doc, code: str, language: str, explanation: str, accent_rgb: 
     p.paragraph_format.space_before = Pt(0)
     p.paragraph_format.space_after = Pt(2)
     p.paragraph_format.left_indent = Pt(6)
-    lines = code.splitlines() or ['']
-    for i, line in enumerate(lines):
-        run = p.add_run(line if line else ' ')
-        run.font.size = Pt(10)
-        run.font.name = 'Consolas'
-        run.font.color.rgb = RGBColor(0xE2, 0xE8, 0xF0)
-        run._element.rPr.rFonts.set(qn('w:eastAsia'), 'Consolas')
-        if i < len(lines) - 1:
-            run.add_break()
+    _add_code_lines(p, code, RGBColor(0xE2, 0xE8, 0xF0))
 
     if explanation:
         p2 = doc.add_paragraph()
@@ -439,6 +443,14 @@ def _add_worked_examples(doc, items: list, accent_rgb: RGBColor, solution_label:
         prun.font.color.rgb = RGBColor(0x1F, 0x29, 0x37)
         prun.font.name = 'Calibri'
         prun._element.rPr.rFonts.set(qn('w:eastAsia'), 'Calibri')
+
+        code = str(item.get('code') or '').strip('\n')
+        if code:
+            cp = body_cell.add_paragraph()
+            cp.paragraph_format.space_after = Pt(4)
+            cp.paragraph_format.line_spacing = 1.0
+            _set_paragraph_shading(cp, 'F1F5F9')
+            _add_code_lines(cp, code, RGBColor(0x1F, 0x29, 0x37))
 
         if solution:
             sp = body_cell.add_paragraph()

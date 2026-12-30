@@ -6,13 +6,16 @@ import random
 import re
 import httpx
 import time
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime, timezone
 from app.config import get_settings
-from app.security import ai_slot
+from app.security import AIUnavailable, ai_slot
 from app.logger import get_logger
 from app.http_client import SSL_CONTEXT
 
 settings = get_settings()
+from app import deck_canvas, deck_compact, language_guard
 logger = get_logger(__name__)
 
 _api_call_count = 0
@@ -49,29 +52,29 @@ _SUBJECT_KONSPEKT_PROMPTS = {
 
     "Таджикская литература": "Start with a poem or excerpt from a Tajik classic. CRITICAL RULES for academic accuracy: 1) For Rudakiy: He made significant CONTRIBUTIONS to qasida and ghazal development, but did NOT create or standardize them. Use 'contributed to development' NOT 'created' or 'standardized'. 2) Avoid claiming he 'organized language and rhythm' - instead say 'enriched the literary language and demonstrated its artistic possibilities'. 3) Birthplace: use 'traditionally attributed to' when discussing birthplace, as exact location is debated. 4) For literary influence: use 'influenced' or 'was part of the tradition of' NOT direct borrowing claims. 5) Distinguish between well-established facts and scholarly debates. 6) Use 'approximately' for uncertain dates. 7) Present Persian-Tajik civilizational heritage, not just Tajik-only claims. IMPORTANT: When writing in Tajik, MANDATORY vocabulary: шеър (not стихотворение), байт (not куплет), ғазал (not газель), қасида (not касыда), адабиёт (not литература), муаллиф (not автор), асар (not произведение), достон (not поэма), ҳикоя (not рассказ), китоб (not книга), дарс (not урок), мактаб (not школа), синф (not класс), хонанда (not ученик), омӯзгор (not учитель), донишҷӯй (not студент), таҳлил (not анализ), муқоиса (not сравнение), хулоса (not вывод), намуна (not пример), савол (not вопрос), ҷавоб (not ответ), ҳақиқат (not правда), муҳаббат (not любовь), озодӣ (not свобода), адолат (not справедливость), меҳнат (not труд), дониш (not знание), шуҷоат (not храбрость), некӣ (not доброта), зебоӣ (not красота). Never use Russian words when Tajik equivalents exist.",
 
-    "Русский язык": "Use word detective style. Include tongue twisters, grammar puzzles, common mistakes as detective cases.",
+    "Русский язык": "Clear rule first, then sentences from school texts; typical mistakes with the correct form.",
 
-    "Английский язык": "Use movie quotes, song lyrics, pop culture. Compare formal vs slang English.",
+    "Английский язык": "Clear rule first, then everyday school-level sentences; common mistakes of Tajik-speaking pupils.",
 
-    "Математика": "Use fun real-life examples: shopping discounts, sports scores, cooking. Include brain teasers and puzzles. NO dry formulas without explanation." + _STEM_ACCURACY,
+    "Математика": "Textbook style: rule, reason for it, worked example with every step. A real-life quantity only where it makes the rule clearer." + _STEM_ACCURACY,
 
-    "Алгебра": "Use mystery/detective style. Show algebra as solving real puzzles: phone bills, pizza splitting, game scores." + _STEM_ACCURACY,
+    "Алгебра": "Textbook style: definition, transformation steps with reasons, then problems from easy to hard." + _STEM_ACCURACY,
 
-    "Геометрия": "Use famous buildings, nature patterns (flowers, snowflakes), origami. Make it visual and artistic." + _STEM_ACCURACY,
+    "Геометрия": "Textbook style: definition, properties, drawing described with labelled points, proof or calculation step by step." + _STEM_ACCURACY,
 
-    "Информатика": "Use video game and social media analogies. If programming → show cool things code can do (games, apps). If hardware → compare to phone/computer parts students know. If algorithms → use treasure hunt or recipe analogies. Make it feel like learning a superpower, NOT a boring class. Keep it SHORT and EXCITING." + _STEM_ACCURACY,
+    "Информатика": "Textbook style: exact term, how it works, where a pupil meets it. No games, social-media or superpower framing." + _STEM_ACCURACY,
 
-    "Физика": "Start with a WOW fact or home experiment. Use car speed, roller coasters, sports. Tell scientist stories." + _STEM_ACCURACY,
+    "Физика": "Textbook style: phenomenon, law, units, a simple experiment a school can really do, calculation." + _STEM_ACCURACY,
 
-    "Химия": "Use cooking analogies: atoms=ingredients, reactions=recipes. Include kitchen chemistry experiments." + _STEM_ACCURACY,
+    "Химия": "Textbook style: substance, properties, balanced equation, observation, safety. No cooking analogies." + _STEM_ACCURACY,
 
-    "Биология": "Use nature documentary style. Include animal facts, body science, ecosystems. Make it feel like a zoo adventure." + _STEM_ACCURACY,
+    "Биология": "Textbook style: structure, function, process step by step, example from the nature of Tajikistan where it fits." + _STEM_ACCURACY,
 
-    "География": "Use travel blog style. Include country comparisons, culture, food, wildlife descriptions." + _STEM_ACCURACY,
+    "География": "Textbook style: place, causes, facts and figures only if certain, link to Tajikistan where it fits." + _STEM_ACCURACY,
 
-    "История Таджикистана": "Use time-travel storytelling about Tajik history. CRITICAL RULES: 1) Distinguish FACTS from LEGENDS - label them clearly. 2) Use 'approximately' for uncertain dates. 3) Avoid nationalistic exaggeration - present balanced, scholarly views. 4) When discussing figures like Ferdowsi or Samanids, present their contribution to Persian-Tajik civilizational heritage, not just 'Tajik' heritage. 5) Use precise academic language, avoid emotional claims. 6) Include sources or scholarly consensus where possible. MANDATORY VOCABULARY when writing in Tajik (use these exact words, NOT Russian equivalents): давра (not период), сарвар (not лидер), давлат (not государство), халқ (not народ), забон (not язык), фарҳанг (not культура), таърих (not история), санъат (not искусство), илм (not наука), маориф (not образование), иқтисодиёт (not экономика), ҷамъият (not общество), давраи (not период), асри (not век), тоҷик (not таджик), форс (not перс), Сомониён (not Саманиды), Бухоро (not Бухара), Хуҷанд (not Худжанд), Душанбе (not Душанбе), кӯҳҳо (not горы), дарёҳо (not реки), водӣ (not долина), сарзамин (not территория), истиқлолият (not независимость), озодӣ (not свобода), бародарӣ (not братство), якҷоя (not вместе), авлод (not поколение), фарзанд (not потомок), аҷдод (not предки), бобо (not дед), таърихи (not исторический), муқаддас (not священный), арҷгузорӣ (not уважение), қадрдонӣ (not признательность).",
+    "История Таджикистана": "Textbook style: causes, main events in order, people, results. Pick the main facts a pupil must know, not side details of genealogy. CRITICAL RULES: 1) Distinguish FACTS from LEGENDS - label them clearly. 2) Use 'approximately' for uncertain dates. 3) Avoid nationalistic exaggeration - present balanced, scholarly views. 4) When discussing figures like Ferdowsi or Samanids, present their contribution to Persian-Tajik civilizational heritage, not just 'Tajik' heritage. 5) Use precise academic language, avoid emotional claims. 6) Include sources or scholarly consensus where possible. MANDATORY VOCABULARY when writing in Tajik (use these exact words, NOT Russian equivalents): давра (not период), сарвар (not лидер), давлат (not государство), халқ (not народ), забон (not язык), фарҳанг (not культура), таърих (not история), санъат (not искусство), илм (not наука), маориф (not образование), иқтисодиёт (not экономика), ҷамъият (not общество), давраи (not период), асри (not век), тоҷик (not таджик), форс (not перс), Сомониён (not Саманиды), Бухоро (not Бухара), Хуҷанд (not Худжанд), Душанбе (not Душанбе), кӯҳҳо (not горы), дарёҳо (not реки), водӣ (not долина), сарзамин (not территория), истиқлолият (not независимость), озодӣ (not свобода), бародарӣ (not братство), якҷоя (not вместе), авлод (not поколение), фарзанд (not потомок), аҷдод (not предки), бобо (not дед), таърихи (not исторический), муқаддас (not священный), арҷгузорӣ (not уважение), қадрдонӣ (not признательность).",
 
-    "Всемирная история": "Use time-travel storytelling about world history. CRITICAL RULES: 1) Distinguish FACTS from LEGENDS. 2) Use precise dates with 'approximately' when uncertain. 3) Present balanced scholarly perspectives. 4) Connect world events to Central Asian/Tajik context where relevant. 5) Avoid oversimplification of complex historical processes.",
+    "Всемирная история": "Textbook style: causes, main events in order, people, results. Pick the main facts a pupil must know, not side details of genealogy. CRITICAL RULES: 1) Distinguish FACTS from LEGENDS. 2) Use precise dates with 'approximately' when uncertain. 3) Present balanced scholarly perspectives. 4) Connect world events to Central Asian/Tajik context where relevant. 5) Avoid oversimplification of complex historical processes.",
 
 }
 
@@ -140,14 +143,10 @@ _CODE_SUBJECTS = {"Информатика"}
 # code, an algorithm, or a programming data structure.  Hardware, networking,
 # history, digital literacy, cybersecurity and the social role of technology
 # should stay conceptual unless the teacher explicitly asks for code.
-_CODE_TOPIC_TERMS = (
-    "python", "c++", "c#", "java", "javascript", "программа", "барномасоз",
-    "код", "синтаксис", "тағйирёбанда", "тағирёбанда", "переменн", "function",
-    "функсия", "рекурс", "массив", "array", "list", "рӯйхат", "сикл", "давр",
-    "loop", "алгоритм", "algorithm", "ҷустуҷӯ", "поиск", "sorting", "сортиров",
-    "мураттабсоз", "структураи маълумот", "структура данных", "мураккабии вақт",
-    "сложность алгоритм",
-)
+_CODE_TOPIC_PATTERN = re.compile(
+    r"python|питон|c\+\+|c#|\bjava|pascal|паскал|scratch|\bhtml|\bsql\b|барномасоз|барномарез|программирован|programming|"
+    r"синтаксис|тағ[йи]*рёбанда|переменн|\bvariables?\b|функсия|\bfunctions?\b|рекурс|recurs|массив|\barrays?\b|"
+    r"\bсикл|\bцикл|\bloops?\b|сортиров|мураттабсоз|\bsorting\b|структураи маълумот|структур\w* данных")
 
 
 def _code_relevance(subject: str, topic: str) -> str:
@@ -160,8 +159,7 @@ def _code_relevance(subject: str, topic: str) -> str:
     """
     if subject not in _CODE_SUBJECTS:
         return "none"
-    haystack = str(topic or "").casefold()
-    return "needed" if any(term in haystack for term in _CODE_TOPIC_TERMS) else "none"
+    return "needed" if _CODE_TOPIC_PATTERN.search(str(topic or "").casefold()) else "none"
 
 
 def _code_relevance_rule(subject: str, code_policy: str) -> str:
@@ -208,9 +206,10 @@ def _is_variable_topic(subject: str, topic: str) -> bool:
     haystack = str(topic or "").casefold()
     variable_terms = (
         "переменн", "тағйирёбанда", "тағирёбанда", "variable", "навъи маълумот",
-        "типы данных", "data type", "int", "float", "str", "bool", "input", "type",
+        "типы данных", "data type",
     )
-    return any(term in haystack for term in variable_terms)
+    return (any(term in haystack for term in variable_terms)
+            or bool(re.search(r"\b(int|float|str|bool|input|type)\b", haystack)))
 
 
 def _topic_scope_rule(subject: str, topic: str) -> str:
@@ -250,31 +249,12 @@ _MATH_NOTATION_RULE = (
 )
 
 _TEACHER_SIMPLICITY_RULE = (
-    "- STRICT TOPIC BOUNDARY: every sentence, fact, example, task, question, and explanation must directly "
-    "teach the exact topic written by the teacher. Do not expand it into a related chapter, nearby concept, "
-    "general history, broad subject overview, or an unrelated real-life story. If a detail does not help explain "
-    "this exact topic, leave it out. When unsure whether something belongs, omit it.\n"
-    "- VERY SIMPLE LANGUAGE: write for the stated grade using the shortest, clearest everyday words. Do not use "
-    "difficult academic, bureaucratic, poetic, or foreign words when a simple word works. Use a subject-specific "
-    "term only when it is truly necessary, and explain it immediately in plain words the first time. No unexplained "
-    "abbreviations, inflated phrasing, filler, or complicated sentence structure. A teacher and pupil should "
-    "understand every sentence on the first read.\n"
-    "- DIFFICULTY LIMIT FOR EVERY SUBJECT: for a basic topic in any subject, use only concepts, words, formulas, "
-    "tools, code, and examples that are necessary for the exact topic and grade. Do not add advanced concepts from "
-    "another chapter just to make the lesson look richer. Teach one new idea at a time, use the simplest possible "
-    "example, and explain necessary terms immediately. If a method is not named by the topic and is not required to "
-    "solve it, leave it out. For example, in a basic Python lesson do not add def, import, classes, or unrelated "
-    "libraries; in mathematics do not add advanced formulas; in science do not add unrelated terminology. Use "
-    "advanced material only when the exact topic asks for it.\n"
-    "- COMPOUND TOPIC: if the teacher's topic names SEVERAL distinct things separated by periods or semicolons "
-    "(e.g. \"Пешвои миллат. Дӯстӣ. Шарҳи маънои зарбулмасалҳо\" — three unrelated themes, not one idea said "
-    "twice), do NOT blend them into one continuous narrative — that is what produces off-topic tasks and shaky "
-    "examples, because material meant for one part leaks into another. Instead give each part its own clearly "
-    "separated piece of the lesson (its own lesson_stage(s), its own key_concepts entries, its own examples/"
-    "tasks) so every fact and exercise stays inside the ONE part it belongs to. Keep the parts in the order the "
-    "teacher wrote them and size each part's share of the lesson roughly evenly unless one part is obviously "
-    "bigger. A single sentence with commas describing one idea is NOT a compound topic — only split when the "
-    "parts are genuinely different subjects of study."
+    "- ONLY THIS TOPIC: every sentence, example and task teaches the teacher's exact topic. No neighbouring "
+    "chapters, general history, praise of the subject or decoration. When unsure, leave it out.\n"
+    "- SIMPLE LANGUAGE for the stated grade: short clear sentences; a necessary term is explained the first time.\n"
+    "- NOTHING EXTRA: no concept, formula, tool or program code that this topic and grade do not need.\n"
+    "- FACTS: write a date, number or name only if the source has it or you are certain; otherwise leave it out.\n"
+    "- If the topic lists several separate things (divided by periods or semicolons), give each its own part, in order."
 )
 
 _LEVEL_MAP_DETAILED = {
@@ -436,9 +416,10 @@ _FIGURE_SHAPES: dict[str, list[tuple[str, str]]] = {
         ("plot_linear", "[k, b]"), ("plot_parabola", "[a, b, c]"),
     ],
     "Информатика": [
-        ("blok_sxema", "[har bir qadam \"tur:matn\" ko'rinishida, algoritm tartibida; "
-                        "turlar: start, in (kiritish), do (amal), if (shart), "
-                        "yes/no (shartning ikki javobi, faqat if dan keyin), out (chiqarish), end]"),
+        ("blok_sxema", "[every item is \"kind:short text in the lesson language\", never a kind alone; kinds: start, in, do, "
+                        "if, yes, no, out, end; every if is followed at once by exactly one yes and one no, each with its "
+                        "action; up to 9 items. Example: \"start:Оғоз\", \"in:Адади a-ро ворид кун\", \"if:a > 0?\", "
+                        "\"yes:Чоп: мусбат\", \"no:Чоп: мусбат нест\", \"end:Анҷом\"]"),
         ("computer_arch", "[kirish, protsessor, chiqish, xotira, ALU, boshqaruv qurilmasi]"),
         ("network_star", "[markaz/kommutator nomi, keyin kompyuter nomlari]"),
         ("network_bus", "[shina nomi, keyin kompyuter nomlari]"),
@@ -656,7 +637,7 @@ def _konspekt_prompt(
         if subject == "Информатика" and code_policy == "needed":
             optional_fields.append(
                 '  "worked_examples": [{"problem": "one short plain-language task on this exact topic, with no code inside the sentence", '
-                '"code": "the short code only, on separate lines", "solution": "one or two short simple sentences explaining the result"}],'
+                '"code": "the short code only, on separate lines with correct indentation", "solution": "one or two short simple sentences explaining the result"}],'
             )
         else:
             optional_fields.append(
@@ -670,7 +651,10 @@ def _konspekt_prompt(
             '  "practice_problems": [{"problem": "an UNSOLVED problem for the pupil to work out themselves, same '
             'difficulty/style/technique as worked_examples but with genuinely different numbers/wording — never '
             'repeat a worked_examples problem with the numbers changed", "answer": "ONLY the final answer, no '
-            'working shown, e.g. \'x = 4\' or \'12 см²\'"}],'
+            'working shown, e.g. \'x = 4\' or \'12 см²\'"'
+            + (', "code": "only when the task shows a program: the program itself, on separate lines with correct '
+               'indentation; never write code inside the problem sentence"' if code_policy == "needed" else '')
+            + '}],'
         )
     if subject in _CONCEPT_CARD_SUBJECTS:
         optional_fields.append(
@@ -686,8 +670,7 @@ def _konspekt_prompt(
         )
     if subject in _CODE_SUBJECTS and code_policy == "needed":
         optional_fields.append(
-            '  "code_blocks": [{"language": "python", "code": "...", "explanation": "..."}, '
-            '{"language": "cpp", "code": "only when the topic genuinely needs a second language", "explanation": "..."}],'
+            '  "code_blocks": [{"language": "python", "code": "...", "explanation": "..."}],'
         )
     if include_homework:
         optional_fields.append('  "homework": ["Task 1 written out in full", "Task 2"],')
@@ -759,7 +742,7 @@ def _konspekt_prompt(
         )
     if subject in _WORKED_EXAMPLE_SUBJECTS:
         extra_rules.append(
-            "- \"worked_examples\": 6-8 solvable problems (not stories) applying this topic's technique, easiest "
+            "- \"worked_examples\": 4-6 solvable problems (not stories) applying this topic's technique, easiest "
             f"first, rising gently; small friendly numbers; grade {grade} level. Vary the form (compute, solve for the "
             "unknown, simplify, compare, fill a table, a short word problem). Each \"solution\" shows the steps in "
             "plain words and ends with the answer. Double-check arithmetic; never change a number mid-solution to "
@@ -768,7 +751,7 @@ def _konspekt_prompt(
     if subject in _EXERCISE_SUBJECTS:
         exercise_item = "sentence/words" if (subject == "Информатика" and code_policy == "needed") else ("sentence/words/code" if subject != "Информатика" else "sentence/table/data")
         extra_rules.append(
-            "- \"worked_examples\": 5-6 exercises, each "
+            "- \"worked_examples\": 4-5 exercises, each "
             + _exercise_kind(subject, code_policy, grade)
             + f", with the actual {exercise_item} written inside it; full worked answer with reasoning. Easiest "
             f"first, grade {grade} level, varied form, every answer correct."
@@ -798,8 +781,8 @@ def _konspekt_prompt(
     else:
         required_types = random.sample(_VISUAL_BLOCK_TYPES, 2)
     extra_rules.append(
-        "- \"visual_blocks\": exactly 2 entries of DIFFERENT \"type\", each with real substance (≥3 rows/steps/"
-        f"events) and a 1-sentence \"description\". Prefer {', '.join(f'\"{t}\"' for t in required_types)}. "
+        "- \"visual_blocks\": 1 entry, or 2 of DIFFERENT \"type\" when both carry facts the text does not, each with "
+        f"≥3 rows/steps/events, no empty cells and a 1-sentence \"description\". Prefer {', '.join(f'\"{t}\"' for t in required_types)}. "
         "Data shapes — table: {\"headers\": [...], \"rows\": [[...]]}; timeline: {\"events\": [{\"label\", \"date\", "
         "\"description\"}]}; flowchart/process: {\"steps\": [{\"title\", \"description\"}]}; comparison: "
         "{\"criteria\": [...], \"items\": [{\"name\", \"values\": [one per criterion]}]}. \"position_after\" is one of "
@@ -825,14 +808,14 @@ def _konspekt_prompt(
         angle = "Direct textbook explanation of the named Python concepts with short, neutral examples."
         shape = "FOCUSED CONCEPT LESSON: define each named concept, show one minimal example, then check understanding."
     else:
-        angle, shape = _pick_variant(previous_digests or [])
-    if variant_out is not None:
+        angle, shape = _pick_variant(previous_digests or []) if previous_digests else ("", "")
+    if variant_out is not None and shape:
         variant_out["angle"] = angle[:80]
         variant_out["shape"] = shape[:80]
-    extra_rules.append(
-        f"- LESSON SHAPE: {shape} Build the lesson order, examples and tasks on it. Framing: {angle} (drop it in a "
-        "section where it doesn't fit). The \"subtitle\" reflects this framing."
-    )
+    if shape:
+        # Only for a teacher who already has a konspekt on this topic: a
+        # random framing on a first one read as something stuck onto it.
+        extra_rules.append(f"- LESSON SHAPE (differs from the teacher's earlier konspekt): {shape}")
     variation_rule = _variation_rule(previous_digests or [], angle, shape)
     if variation_rule:
         extra_rules.append(variation_rule)
@@ -843,7 +826,8 @@ def _konspekt_prompt(
         "- \"quick_check\": 2-3 short questions answerable from this konspekt, each with a short answer."
     )
     extra_rules.append(
-        "- \"group_work\": 3 short tasks, one per group, each on a DIFFERENT key concept (no \"Group N\" label)."
+        "- \"group_work\": 2-3 short tasks, one per group, each on a DIFFERENT key concept (no \"Group N\" label); [] if the "
+        "teacher did not choose group work or the lesson is a test."
     )
 
     extra_rules_text = ("\n" + "\n".join(extra_rules)) if extra_rules else ""
@@ -877,8 +861,8 @@ RULES:
 RETURN THIS JSON:
 {{
   "title": "Title about {topic}",
-  "subtitle": "One line, from this generation's framing",
-  "duration": "45 minutes",
+  "subtitle": "One plain line: what the lesson is about",
+  "duration": "lesson length in {lang_name}, 45 minutes unless the teacher says otherwise",
   "competencies": ["Short skill phrase", "...", "..."],
   "objectives": ["Short goal phrase", "...", "..."],
   "key_concepts": ["Term: explanation, ending with one concrete example (written in {lang_name}, never in English)", "...", "...", "..."],
@@ -924,9 +908,7 @@ def _lecture_prompt(
         )
     if subject in _CODE_SUBJECTS and code_policy == "needed":
         optional_fields.append(
-            '  "code_blocks": [{"language": "python", "code": "...", "explanation": "..."}, '
-            '{"language": "cpp", "code": "only when the topic explicitly compares languages", "explanation": "..."}] '
-            '— see the code_blocks rule below,'
+            '  "code_blocks": [{"language": "python", "code": "...", "explanation": "..."}],'
         )
     optional_json = "\n" + "\n".join(optional_fields) if optional_fields else ""
 
@@ -953,59 +935,17 @@ def _lecture_prompt(
             "put LaTeX in \"formula\". If the topic truly has no formulas, return an empty list."
         )
     if subject in _FORMULA_SUBJECTS:
-        extra_rules.append(
-            "- MATHEMATICAL NOTATION. The export typesets mathematics properly — stacked fractions, real "
-            "radicals, raised exponents — but only from LaTeX. Give it LaTeX and it prints like a textbook; "
-            "give it plain text and it prints like a keyboard.\n"
-            "  * Every \"formulas\" entry needs a \"latex\" field holding that same formula in LaTeX. Keep the "
-            "\"formula\" field too, in the readable plain form, for viewers that show no mathematics.\n"
-            "  * Wrap EVERY mathematical expression in dollar signs, ANYWHERE in the lecture — key concepts, "
-            "key terms, main_content, real-life examples, important notes, table cells. Even a single letter "
-            "standing for a variable, and even a bare power. Ordinary words stay outside the dollars.\n"
-            "  * This includes a negative number by itself: write \"$-100$\", never \"\\text{-100}\" — a "
-            "\\command{...} written OUTSIDE dollar signs is not LaTeX to the export, it is literal "
-            "backslash-and-braces text that prints on the page exactly as typed. \\text{}, \\frac{}{}, ^{}, "
-            "_{} and every other LaTeX command belong ONLY inside a $...$ pair, with no exception.\n"
-            "  * EVERY fraction is \\frac{}{} — never a slash. Write \"x = \\frac{20}{4} = 5\", not "
-            "\"x = 20/4 = 5\". A slash stays a slash only in units of measurement (м/с, км/ч).\n"
-            "  * Use real LaTeX: ^{} for powers, _{} for indices, "
-            "\\sqrt{}, \\sqrt[3]{}, \\pm, \\cdot, \\times, \\le, \\ge, \\ne, \\approx, \\pi, "
-            "\\alpha, \\Delta, \\sum_{i=1}^{n}, \\int_{a}^{b}, and \\left( \\right) for brackets that "
-            "must grow around a fraction.\n"
-            "  * The ^{} braces hold ONLY the exponent itself, never a variable multiplied after it. A "
-            "confirmed real mistake: the cube-of-a-sum expansion's middle term, meant to be \"three times "
-            "a-squared times b\", was written \"3a^{2b}\" — that says \"3 times a to the power of (2b)\", a "
-            "completely different (and wrong) quantity. The correct form is \"3a^{2}b\": close the ^{} "
-            "braces right after the exponent digit, THEN write the next factor outside them.\n"
-            "  * The mathematics itself must not change — LaTeX is how it is written, not what it says."
-        )
+        extra_rules.append(_MATH_NOTATION_RULE + " Every \"formulas\" entry also has a \"latex\" field: the same formula in LaTeX.")
     if subject in _CONCEPT_CARD_SUBJECTS:
         extra_rules.append(
-            "- \"concept_cards\": the main visual centerpiece of this lecture — cover the topic thoroughly with 6-10 "
-            "cards (not just a token few), e.g. every distinct logical operation/law, every distinct rule/term/"
-            "classification that applies. Each \"table\" is a small grid (first row = column headers, 2-4 columns, "
-            "2-4 data rows) — omit \"table\" and use nothing instead if a given card isn't naturally a table (a short "
-            "rule/law can just use \"note\" alone). Never invent incorrect logic/values in a truth table — they must "
-            "be actually correct. Only return fewer cards (or an empty list) if this topic genuinely has that little "
-            "tabular content to cover."
+            "- \"concept_cards\": 2-5 cards for the distinct rules/operations of the topic. \"table\" is a small correct "
+            "grid (first row headers, 2-4 cols, 2-4 rows) or omitted when not tabular. [] if not needed."
         )
     extra_rules.append(
-        "- \"visual_blocks\": KEEP THIS SHORT — this document favors thorough TEXT explanation over graphics/"
-        "pictures. Include AT MOST 1 entry, and only if one specific fact genuinely benefits from a structured "
-        "table/comparison that prose alone would explain less clearly. The default and most common answer here is "
-        "an EMPTY LIST — explain everything in prose instead (main_content, key_concepts, real_life_examples) "
-        "rather than reaching for a visual. If you do include the 1 entry, strongly prefer \"table\" or "
-        "\"comparison\" (a plain data grid) over \"timeline\"/\"process\" (each renders as a full "
-        "illustrated picture, not text) — only use one of those picture types if the content is genuinely "
-        "sequential/relational in a way prose truly cannot capture. Never include more than 1 entry no matter how "
-        "many visualizable facts this topic has — pick the single most valuable one, if any, and explain the rest "
-        "in prose. Each \"data\" shape:\n"
-        "  table: {\"headers\": [\"col1\", \"col2\"], \"rows\": [[\"...\", \"...\"]]}\n"
-        "  timeline: {\"events\": [{\"label\": \"...\", \"date\": \"...\", \"description\": \"...\"}]}\n"
-        "  flowchart/process: {\"steps\": [{\"title\": \"...\", \"description\": \"...\"}]}\n"
-        "  comparison: {\"criteria\": [\"...\"], \"items\": [{\"name\": \"...\", \"values\": [\"one per criterion, same order\"]}]}\n"
-        "  concept_map: {\"nodes\": [{\"id\": \"short-id\", \"label\": \"...\"}], \"edges\": [{\"from\": \"id\", \"to\": \"id\", \"label\": \"relationship (optional)\"}]}\n"
-        "\"position_after\" must be one of: \"key_concepts\", \"main_content\", \"real_life_examples\"."
+        "- \"visual_blocks\": [] or 1 entry when a table or comparison says something the prose does not. Data shapes - "
+        "table: {\"headers\": [...], \"rows\": [[...]]}; timeline: {\"events\": [{\"label\", \"date\", \"description\"}]}; "
+        "process: {\"steps\": [{\"title\", \"description\"}]}; comparison: {\"criteria\": [...], \"items\": [{\"name\", "
+        "\"values\": [one per criterion]}]}."
     )
     extra_rules.append(
         "- \"important_notes\": 0-2 short, genuinely important warnings/caveats/highlights (a common misconception, "
@@ -1019,13 +959,6 @@ def _lecture_prompt(
     extra_rules.append(
         "- \"teacher_tips\": 1-2 short PRACTICAL notes for the teacher delivering this topic (where students "
         "usually get stuck, what to demonstrate, what to ask). Empty list if nothing useful — never filler."
-    )
-    angle = random.choice(_KONSPEKT_ANGLES)
-    extra_rules.append(
-        f"- Framing/angle for this generation: {angle} Let this shape which real-world examples you reach for "
-        "and how main_content/real_life_examples are framed — but never at the expense of accuracy: if this angle "
-        "doesn't genuinely fit a given section, quietly fall back to the clearest ordinary framing instead of "
-        "forcing it."
     )
     extra_rules.append(
         f"- Vocabulary and depth must fit grade {grade} SPECIFICALLY, not just the difficulty label above — a term "
@@ -1059,7 +992,7 @@ def _lecture_prompt(
         "plan, its conclusion or its sources is a draft, not a lecture — do not stop after \"main_content\".\n"
         "- \"main_content\" is THE core of this document — this is a lecture, not a lesson-management plan, and "
         "with no pictures and visual_blocks kept minimal, the explaining is almost entirely THIS "
-        "field's job. Write 7-9 detailed paragraphs (not fewer), each a real explanatory passage, building from "
+        "field's job. Write 6-8 paragraphs, each a real explanatory passage, building from "
         "foundational ideas toward more advanced ones in a logical sequence, the way a textbook chapter or a real "
         "lecture transcript would. Go deeper than you normally would: spell out the reasoning behind each idea, "
         "walk through cause-and-effect chains in full, work examples all the way through in words rather than "
@@ -1070,8 +1003,8 @@ def _lecture_prompt(
     )
     extra_rules.append(
         "- \"key_concepts\" and \"key_terms\": since this document has no separate lesson-management sections "
-        "competing for space, cover the topic more thoroughly here than a normal lesson plan would — 6-8 "
-        "key_concepts and 6-8 key_terms, each a genuinely useful, fully-written-out explanation/definition (2-3 "
+        "competing for space, cover the topic more thoroughly here than a normal lesson plan would — 4-6 "
+        "key_concepts and 4-6 key_terms, each a genuinely useful, fully-written-out explanation/definition (2-3 "
         "sentences each, not a one-liner), not padding."
     )
     extra_rules_text = ("\n" + "\n".join(extra_rules)) if extra_rules else ""
@@ -1231,8 +1164,8 @@ RULES:
 1. ALL questions must be specifically about "{topic}" ONLY
 2. Every question needs "type" set to exactly "{test_type}"
 3. Explanations should be clear and educational — tell WHY the answer is correct
-4. Questions should vary in difficulty: some easy, some medium, some hard
-5. Use real-life examples and practical scenarios when possible
+4. From easy to hard. No two questions ask the same thing; wrong options are plausible mistakes; "explanation" is one or two short sentences
+5. A real-life situation only where it tests the topic itself
 6. Any mathematical/scientific expression — a formula, an equation, a single variable, a unit with an exponent — must be written in LaTeX inside dollar signs: "$a^{{2}} + b^{{2}} = c^{{2}}$", "$\\frac{{1}}{{2}}$", "$\\sqrt{{x}}$". This applies in the question text, the options, and the explanation alike. Use \\frac for every fraction, ^{{}} for powers, _{{}} for indices — and the ^{{}} braces hold ONLY the exponent itself, never a variable multiplied after it ("3a^{{2}}b", never "3a^{{2b}}").
 {(chr(10) + code_rule) if code_rule else ""}
 {_TEACHER_SIMPLICITY_RULE}
@@ -1243,8 +1176,8 @@ Difficulty: {level_text}
 
 Return THIS exact JSON (nothing else) — repeat this shape for all {question_count} questions:
 {{
-  "title": "Test: {topic}",
-  "description": "{question_count} questions about {topic} for grade {grade}",
+  "title": "{topic}",
+  "description": "One short sentence in {lang_name}: what this test checks",
   "questions": [
     {example}
   ]
@@ -1269,8 +1202,8 @@ RULES:
 5. "open_ended": NO "options"/"correct_index" — instead give "model_answer" (a complete sample answer) so the teacher can grade a free-text response
 6. Every question needs "explanation" — for "open_ended" it should describe what a good answer must cover
 7. Explanations should be clear and educational — tell WHY the answer is correct
-8. Questions should vary in difficulty: some easy, some medium, some hard
-9. Use real-life examples and practical scenarios when possible
+8. From easy to hard. No two questions ask the same thing; wrong options are plausible mistakes; "explanation" is one or two short sentences
+9. A real-life situation only where it tests the topic itself
 10. Any mathematical/scientific expression — a formula, an equation, a single variable, a unit with an exponent — must be written in LaTeX inside dollar signs: "$a^{{2}} + b^{{2}} = c^{{2}}$", "$\\frac{{1}}{{2}}$", "$\\sqrt{{x}}$". This applies in the question text, the options, and the explanation alike. Use \\frac for every fraction, ^{{}} for powers, _{{}} for indices — and the ^{{}} braces hold ONLY the exponent itself, never a variable multiplied after it ("3a^{{2}}b", never "3a^{{2b}}").
 {(chr(10) + code_rule) if code_rule else ""}
 {_TEACHER_SIMPLICITY_RULE}
@@ -1283,8 +1216,8 @@ The 4 sample questions below only illustrate the JSON shape for each type — ge
 
 Return THIS exact JSON (nothing else):
 {{
-  "title": "Test: {topic}",
-  "description": "{question_count} questions about {topic} for grade {grade}",
+  "title": "{topic}",
+  "description": "One short sentence in {lang_name}: what this test checks",
   "questions": [
     {_QUESTION_TYPE_INFO['multiple_choice']['shape'](topic, lang_name)},
     {_QUESTION_TYPE_INFO['true_false']['shape'](topic, lang_name)},
@@ -2338,8 +2271,11 @@ _TAJIK_RUSSIAN_FIXES = {
 }
 
 
+# Letters of a foreign script (Arabic, Chinese, Hebrew...) that leaked into a
+# Tajik text. Only letters: an earlier version kept a short list of allowed
+# characters and so erased ₂ · × → … and Greek letters, turning "CO₂" into "CO".
 _STRAY_SCRIPT_PATTERN = re.compile(
-    r'[^\u0000-\u007F\u0400-\u04FF\u00A0\u00AB\u00B0-\u00B3\u00BB\u2010-\u2015\u2018-\u201F\u2212\u221A\u2260]+'
+    r'[\u0530-\u109F\u1100-\u11FF\u2E80-\uA4CF\uAC00-\uD7FF\uF900-\uFAFF\uFB1D-\uFDFF\uFE70-\uFEFE\uFFFD]+'
 )
 
 
@@ -2356,12 +2292,19 @@ def fix_legacy_tajik_glyphs(text: str) -> str:
     return ''.join(_LEGACY_TAJIK_GLYPH_FIXES.get(c, c) for c in text)
 
 
+_RUSSIAN_FIX_PATTERN = re.compile(
+    r'(?<!\w)(' + '|'.join(re.escape(w) for w in sorted(_TAJIK_RUSSIAN_FIXES, key=len, reverse=True)) + r')(?!\w)')
+
+
 def _fix_tajik(text: str) -> str:
-    for ru, tg in _TAJIK_RUSSIAN_FIXES.items():
-        text = text.replace(ru, tg)
+    # Whole words only, or "Классификатсия" would become "Синфификатсия".
+    text = _RUSSIAN_FIX_PATTERN.sub(lambda m: _TAJIK_RUSSIAN_FIXES[m.group(1)], text)
     text = _STRAY_SCRIPT_PATTERN.sub('', text)
-    text = re.sub(r'\s{2,}', ' ', text)
+    text = re.sub(r'(?<=\S)[^\S\n]{2,}', ' ', text)  # line breaks and indents stay
     return text.strip()
+
+
+_VERBATIM_KEYS = {"code", "snippet", "latex", "language", "image", "url", "path"}
 
 
 def _fix_json_strings(obj, fn):
@@ -2370,7 +2313,8 @@ def _fix_json_strings(obj, fn):
     elif isinstance(obj, list):
         return [_fix_json_strings(item, fn) for item in obj]
     elif isinstance(obj, dict):
-        return {k: _fix_json_strings(v, fn) for k, v in obj.items()}
+        return {k: v if k in _VERBATIM_KEYS and isinstance(v, str) else _fix_json_strings(v, fn)
+                for k, v in obj.items()}
     return obj
 
 
@@ -2383,6 +2327,11 @@ def _translate_json(data: dict, target_lang: str) -> dict:
 def _language_rules(language: str) -> str:
     if language == "Таджикский":
         return """
+TAJIK: plain literary Tajik of school textbooks, natural word order, correct ӣ ӯ ҳ ҷ қ ғ. No Russian or Uzbek words:
+кадом not кайси, шарт not условие, мисол not пример, савол not вопрос, ҷавоб not ответ, вазифа not задача, хонанда not
+ученик, омӯзгор not учитель, тағйирёбанда not переменная, давр for a loop, функсия for a function. If unsure of a term,
+explain it in simple Tajik; never invent a word."""
+    return """
 ADDITIONAL TAJIK LANGUAGE RULES:
 - Write in correct literary Tajik (тоҷикӣ), not Russian transliteration
 - Use Tajik vocabulary: шеър not стихотворение, байт not куплет, ғазал not газель, қасида not касыда, адабиёт not литература, муаллиф not автор, асар not произведение, достон not поэма, ҳикоя not рассказ, китоб not книга, дарс not урок, мактаб not школа, синф not класс, хонанда not ученик, омӯзгор not учитель, донишҷӯй not студент, вазифа not задача, таҳлил not анализ, муқоиса not сравнение, хулоса not вывод, намуна not пример, савол not вопрос, ҷавоб not ответ, ҳақиқат not правда, муҳаббат not любовь, озодӣ not свобода, адолат not справедливость, меҳнат not труд, дониш not знание, шуҷоат not храбрость, некӣ not доброта, зебоӣ not красота, донишгоҳ not университет, тағйирот not изменение, раванд not процесс, нақш not роль, таъсир not влияние, мавзӯъ not тема, мақсад not цель, саволҳо not вопросы
@@ -2409,7 +2358,6 @@ def _konspekt_system_prompt(language: str) -> str:
     tajik_rules = _language_rules(language)
     return f"""You are a school teacher writing a formal, concise lesson plan (konspekt). Return ONLY valid JSON.
 Write ALL content in {lang_name} language.{tajik_rules}
-{_TEACHER_SIMPLICITY_RULE}
 
 RULES:
 1. Write ONLY about the topic given.
@@ -2425,7 +2373,6 @@ def _lecture_system_prompt(language: str) -> str:
     return f"""You are a subject-matter expert writing an in-depth lecture (лекция) that explains a topic thoroughly \
 — NOT a lesson plan. Return ONLY valid JSON.
 Write ALL content in {lang_name} language.{tajik_rules}
-{_TEACHER_SIMPLICITY_RULE}
 
 CRITICAL RULES:
 1. Write ONLY about the topic given.
@@ -2500,6 +2447,8 @@ def _enforce_code_relevance(content: dict, policy: str, topic: str) -> None:
     """Prevent the legacy Informatics template from leaking irrelevant code."""
     if not isinstance(content, dict):
         return
+    if policy == "needed" and isinstance(content.get("code_blocks"), list):
+        content["code_blocks"] = content["code_blocks"][:2]
     if policy != "needed":
         if content.get("code_blocks"):
             logger.info(
@@ -2537,10 +2486,7 @@ def _has_programming_content(content: dict) -> bool:
 
     collect(content)
     text = "\n".join(parts)
-    return any(term in text for term in (
-        "python", "c++", "javascript", "java", "компилятор", "compiler", "api",
-        "код", "code", "барномасозӣ", "барномасозии",
-    ))
+    return bool(re.search(r"python|c\+\+|\bjava|компилятор|\bcompiler|print\(|input\(|#include", text))
 
 
 _NO_MATH_KEYS = {"code", "language", "image", "images", "image_url", "url",
@@ -3406,16 +3352,21 @@ async def generate_material(
     # into the source excerpt just because a preference word happens to recur.
     retrieval_query = " ".join(value for value in (topic, subject, grade) if value)
     source_excerpt = (
-        _select_relevant_excerpt(source_text, topic, query_text=retrieval_query)
+        _select_relevant_excerpt(
+            source_text, topic, query_text=retrieval_query,
+            max_chars=deck_compact.SOURCE_CHARS if material_type in ("prezentatsiya", "test", "amaliy")
+            else _SOURCE_EXCERPT_CHARS)
         if source_text else None
     )
-    code_policy = _code_relevance(subject, topic)
+    # "Write it in Python" among the teacher's wishes counts like the topic itself.
+    code_policy = _code_relevance(subject, f"{topic} {teacher_context or ''}")
 
     variant: dict = {}
     test_type = test_type or "mixed"
     if material_type == "prezentatsiya":
-        user_prompt = prompt_fn(topic, subject, level, grade, language, slide_count or 10,
-                                source_excerpt, previous_digests, variant, code_policy)
+        user_prompt = deck_compact.prompt(
+            topic, subject, level, grade, LANGUAGE_NAMES.get(language, "English"), slide_count or 10,
+            source_excerpt, previous_digests, code_policy == "needed", _FIGURE_SHAPES.get(subject))
     elif material_type == "test":
         user_prompt = prompt_fn(topic, subject, level, grade, language, question_count or 10, test_type,
                                 source_excerpt, code_policy=code_policy)
@@ -3471,9 +3422,9 @@ TAJIK CODE LANGUAGE RULE:
     if teacher_context:
         user_prompt += f"""
 
-TEACHER PREFERENCES (use these answers to tailor the difficulty, explanation style, timing and tasks; do not mention this block in the output):
-{teacher_context[:2000]}
-If a lesson design framework is included above, use its stages to organize the existing Dastyor lesson_stages and lesson_program fields. Keep Dastyor's JSON schema and all material-specific sections unchanged; do not output a separate generic lesson-plan schema.
+THE TEACHER'S ANSWERS ABOUT THIS LESSON. Follow every one of them: they decide what the material is for, how
+hard it is, how long it takes and what must be in it. Never quote or mention this block in the output.
+{teacher_context[:3000]}
 """
 
     lang_name = LANGUAGE_NAMES.get(language, "English")
@@ -3491,7 +3442,6 @@ If a lesson design framework is included above, use its stages to organize the e
 
         "test": f"""You are a school teacher creating a test. Return ONLY valid JSON.
 Write ALL content in {lang_name} language.{tajik_rules}
-{_TEACHER_SIMPLICITY_RULE}
 
 CRITICAL RULES:
 1. Write ONLY about the topic given.
@@ -3500,7 +3450,6 @@ CRITICAL RULES:
 
         "prezentatsiya": f"""You are a school teacher creating a presentation with slides. Return ONLY valid JSON.
 Write ALL content in {lang_name} language.{tajik_rules}
-{_TEACHER_SIMPLICITY_RULE}
 
 CRITICAL RULES:
 1. Write ONLY about the topic given.
@@ -3511,7 +3460,6 @@ CRITICAL RULES:
 
         "amaliy": f"""You are a school teacher writing hands-on practical tasks. Return ONLY valid JSON.
 Write ALL content in {lang_name} language.{tajik_rules}
-{_TEACHER_SIMPLICITY_RULE}
 
 CRITICAL RULES:
 1. Write ONLY about the topic given.
@@ -3520,7 +3468,6 @@ CRITICAL RULES:
 
         "igra": f"""You are a school teacher building an interactive in-class game. Return ONLY valid JSON.
 Write ALL content in {lang_name} language.{tajik_rules}
-{_TEACHER_SIMPLICITY_RULE}
 
 CRITICAL RULES:
 1. Write ONLY about the topic given.
@@ -3529,7 +3476,6 @@ CRITICAL RULES:
 
         "varaq": f"""You are a school teacher building a printable A4 worksheet. Return ONLY valid JSON.
 Write ALL content in {lang_name} language.{tajik_rules}
-{_TEACHER_SIMPLICITY_RULE}
 
 CRITICAL RULES:
 1. Write ONLY about the topic given.
@@ -3538,15 +3484,24 @@ CRITICAL RULES:
     }
 
     system_prompt = system_prompts.get(material_type, system_prompts["konspekt"])
+    if material_type == "prezentatsiya":
+        system_prompt = deck_compact.system_prompt(lang_name)
 
     content = await _call_ai(system_prompt, user_prompt, language, log_label=f"{material_type} topic={topic[:50]}",
                              max_tokens=_MAX_TOKENS_BY_TYPE.get(material_type, 10000))
+    _allow_to_finish()
+    if material_type == "prezentatsiya":
+        content = deck_compact.expand(content, topic, slide_count or 10)
 
     if not include_examples and material_type in ("konspekt", "lektsiya"):
         content["real_life_examples"] = []
 
     if material_type in ("konspekt", "lektsiya", "prezentatsiya", "test", "amaliy", "igra", "varaq"):
         _enforce_code_relevance(content, code_policy, topic)
+
+    # Any language: strings with words from another language (Tajik in a
+    # Russian lesson, Uzbek or Russian in a Tajik one) are rewritten.
+    content = await language_guard.enforce(content, language, topic, material_type)
 
     # Tajik output gets a final subject + language review. The model can produce
     # structurally valid JSON while still leaving Russian loanwords, literal
@@ -3604,23 +3559,179 @@ CRITICAL RULES:
         _typeset_math_content(content, topic)
         _render_varaq_diagrams(content, topic)
 
+    if material_type == "prezentatsiya":
+        # Last of all: the texts are final, and nothing after this may rewrite the colour codes.
+        await _compose_deck(content, subject, grade)
+
 
     return content
 
 
-_exhausted_keys: set[str] = set()
+
+# Writes clean school Tajik, which settings.AI_MODEL does not, and with little
+# hidden reasoning. It is a provider preview that may be withdrawn (announced
+# until 2027-01-13), so the last attempt, and every attempt once the provider
+# says the model is gone, goes to settings.AI_MODEL.
+WRITER_MODEL = "inkling-2-small"
+_writer_gone = False
+
+
+def _model_for(attempt: int) -> str:
+    return settings.AI_MODEL if _writer_gone or attempt >= 2 else WRITER_MODEL
+
+
+# When each key may be used again (time.monotonic()), shared by all requests:
+# one refusal stops everybody from hitting the same limit again.
+_key_blocked_until: dict[str, float] = {}
+_key_last_used: dict[str, float] = {}
+# Keys whose last answer was "no credit". Looked at again after a while, so a
+# top-up works without a restart.
+_keys_without_credit: set[str] = set()
+NO_CREDIT_RECHECK_SECONDS = 600.0
+
+# How long the current piece of work may wait for the AI, as a deadline.
+_deadline: ContextVar[float | None] = ContextVar("ai_deadline", default=None)
+DEFAULT_PATIENCE_SECONDS = 45.0
+
+
+@contextmanager
+def patience(seconds: float):
+    """AI calls made inside wait up to this long in total for a free slot, a
+    used-up limit or a provider that is down, then raise AIUnavailable."""
+    token = _deadline.set(time.monotonic() + seconds)
+    try:
+        yield
+    finally:
+        _deadline.reset(token)
+
+
+def _allow_to_finish(seconds: float = 180.0) -> None:
+    """The text is written and paid for: its checks may wait a little longer
+    even when the patience for starting is used up."""
+    if _deadline.get() is not None:
+        _deadline.set(max(_deadline.get(), time.monotonic() + seconds))
+
+
+def _wait_until() -> float:
+    return _deadline.get() or time.monotonic() + DEFAULT_PATIENCE_SECONDS
+
+
+def _api_keys() -> list[str]:
+    keys = [settings.AI_API_KEY, settings.AI_API_KEY_2, settings.AI_API_KEY_3,
+            settings.AI_API_KEY_4, settings.AI_API_KEY_5]
+    return list(dict.fromkeys(k for k in keys if k))
+
+
+def seconds_until_ai() -> float:
+    """0 when some key may be used now."""
+    keys = _api_keys()
+    if not keys:
+        return NO_CREDIT_RECHECK_SECONDS
+    return max(0.0, min(_key_blocked_until.get(k, 0.0) for k in keys) - time.monotonic())
+
+
+def out_of_credit() -> bool:
+    keys = _api_keys()
+    return bool(keys) and all(k in _keys_without_credit for k in keys)
+
+
+async def _next_key(until: float) -> str:
+    """The key that rested longest; waits while all of them are blocked."""
+    keys = _api_keys()
+    if not keys:
+        logger.error("No AI API keys configured")
+        raise AIUnavailable("AI service not configured")
+    while True:
+        now = time.monotonic()
+        free = [k for k in keys if _key_blocked_until.get(k, 0.0) <= now]
+        if free:
+            key = min(free, key=lambda k: _key_last_used.get(k, 0.0))
+            _key_last_used[key] = now
+            return key
+        wait = seconds_until_ai()
+        if now + wait > until:
+            raise AIUnavailable("AI credit used up" if out_of_credit() else "AI limit reached")
+        await asyncio.sleep(wait + random.random() * 2)  # not all waiters in the same instant
+
+
+class _KeyBlocked(Exception):
+    """This key cannot be used now; take another one or wait."""
+
+
+class _ProviderDown(Exception):
+    """The provider failed on its side; the request itself is fine."""
+
+
+def _check_status(status: int, retry_after: str | None, body: str, key: str, model: str) -> None:
+    if status == 200:
+        _keys_without_credit.discard(key)
+        return
+    if status in (401, 402):
+        if key not in _keys_without_credit:
+            logger.warning(f"AI key {key[:8]}... refused ({status}: no credit or not valid)")
+        _keys_without_credit.add(key)
+        _key_blocked_until[key] = time.monotonic() + NO_CREDIT_RECHECK_SECONDS
+        raise _KeyBlocked(f"key refused ({status})")
+    if status == 429:
+        try:
+            wait = float(retry_after or 0)
+        except ValueError:
+            wait = 20.0
+        # A daily limit may name many hours; look again sooner than that.
+        wait = min(max(wait, 5.0) if wait else 12.0, NO_CREDIT_RECHECK_SECONDS)
+        _keys_without_credit.discard(key)
+        _key_blocked_until[key] = max(_key_blocked_until.get(key, 0.0), time.monotonic() + wait)
+        logger.warning(f"AI limit reached for key {key[:8]}..., resting {wait:.0f}s")
+        raise _KeyBlocked("limit reached")
+    if status >= 500 or status == 408:
+        raise _ProviderDown(f"AI API error {status}")
+    _note_model_error(status, body, model)
+    raise Exception(f"AI API error: {status} - {body[:200]}")
+
+
+async def _after_provider_error(error: Exception, failures: int, until: float, log_label: str) -> None:
+    logger.error(f"AI provider error {failures}: {log_label}: {type(error).__name__}: {str(error)[:150]}")
+    pause = min(2.0 ** failures, 10.0)
+    if failures >= 5 or time.monotonic() + pause > until:
+        raise AIUnavailable(f"AI provider does not answer: {type(error).__name__}") from error
+    await asyncio.sleep(pause)
+
+
+def _note_model_error(status: int, body: str, model: str) -> None:
+    global _writer_gone
+    if model == WRITER_MODEL and (status == 404 or (status in (400, 403) and "model" in body.lower())):
+        _writer_gone = True
+        logger.warning(f"AI model {model} is not available ({status}); using {settings.AI_MODEL} from now on")
+
+
+async def _compose_deck(content: dict, subject: str, grade: str) -> None:
+    """Lets the model design the finished deck (app.deck_canvas). The lesson is
+    already written, so any failure here only means the plain arrangement."""
+    try:
+        raw = await asyncio.wait_for(
+            _call_ai(deck_canvas.SYSTEM, deck_canvas.prompt(content, subject or "", grade or ""), "English",
+                     "deck design", max_tokens=deck_canvas.MAX_TOKENS, temperature=0.8, effort="none"),
+            120)  # mostly waiting for a free slot on a busy day; the call itself takes seconds
+        plan = deck_canvas.clean(raw, len(content["slides"]))
+    except Exception as exc:
+        logger.warning(f"Deck design skipped: {type(exc).__name__}: {exc}")
+        return
+    if plan:
+        content["design"] = {**(content.get("design") or {}), "canvas": plan}
+    else:
+        logger.warning("Deck design skipped: the answer could not be drawn")
 
 
 async def _call_ai(system_prompt: str, user_prompt: str, language: str, log_label: str,
-                   max_tokens: int = 24000, temperature: float | None = None) -> dict:
+                   max_tokens: int = 24000, temperature: float | None = None, effort: str = "low") -> dict:
     global _api_call_count, _daily_reset_time
 
-    async with ai_slot(log_label):
-        return await _call_ai_inner(system_prompt, user_prompt, language, log_label, max_tokens, temperature)
+    async with ai_slot(log_label, _wait_until() - time.monotonic()):
+        return await _call_ai_inner(system_prompt, user_prompt, language, log_label, max_tokens, temperature, effort)
 
 
 async def _call_ai_inner(system_prompt: str, user_prompt: str, language: str, log_label: str,
-                         max_tokens: int = 24000, temperature: float | None = None) -> dict:
+                         max_tokens: int = 24000, temperature: float | None = None, effort: str = "low") -> dict:
     global _api_call_count, _daily_reset_time
 
     today = datetime.now(timezone.utc).date()
@@ -3630,96 +3741,76 @@ async def _call_ai_inner(system_prompt: str, user_prompt: str, language: str, lo
         logger.info(f"Daily API call count reset on {today}")
 
 
-    api_keys = [k for k in [settings.AI_API_KEY, settings.AI_API_KEY_2, settings.AI_API_KEY_3, settings.AI_API_KEY_4, settings.AI_API_KEY_5] if k]
-    _live = [k for k in api_keys if k not in _exhausted_keys]
-    if _live:
-        api_keys = _live
-    if not api_keys:
-        logger.error("No AI API keys configured")
-        raise Exception("AI service not configured")
-
     last_error = None
     start_time = time.time()
+    until = _wait_until()
+    attempt = failures = 0  # unusable answers / provider errors
 
-    for key_idx, key in enumerate(api_keys):
-        for attempt in range(3):
-            if attempt > 0 or key_idx > 0:
-                import asyncio
-                await asyncio.sleep(2)
-            try:
-                # Lower temperature keeps school facts, terminology, and the
-                # requested topic stable instead of encouraging decoration.
-                temp = temperature if temperature is not None else (0.25 if attempt > 0 else 0.4)
-                logger.info(f"AI request: {log_label} attempt={attempt+1} key_idx={key_idx}")
+    while attempt < 3:
+        key = await _next_key(until)
+        try:
+            # Lower temperature keeps school facts, terminology, and the
+            # requested topic stable instead of encouraging decoration.
+            temp = temperature if temperature is not None else (0.25 if attempt > 0 else 0.4)
+            model = _model_for(max(attempt, failures - 1))
+            logger.info(f"AI request: {log_label} model={model} attempt={attempt+1}")
 
-                async with httpx.AsyncClient(timeout=180.0, verify=SSL_CONTEXT) as client:
-                    response = await client.post(
-                        f"{settings.AI_BASE_URL}/chat/completions",
-                        headers={
-                            "Authorization": f"Bearer {key}",
-                            "Content-Type": "application/json",
-                        },
-                        json={
-                            "model": settings.AI_MODEL,
-                            "messages": [
-                                {"role": "system", "content": system_prompt},
-                                {"role": "user", "content": user_prompt},
-                            ],
-                            "temperature": temp,
-                            "max_tokens": max_tokens,
-                        },
-                    )
-
-                if response.status_code == 402:
-                    last_error = Exception(f"API key credits exhausted")
-                    if key not in _exhausted_keys:
-                        _exhausted_keys.add(key)
-                        logger.warning(f"AI API key {key[:8]}... credits exhausted, skipping it for the rest of this process")
-                    break
-
-                if response.status_code != 200:
-                    error_msg = f"AI API error: {response.status_code} - {response.text[:200]}"
-                    logger.error(error_msg)
-                    raise Exception(error_msg)
-
-                data = response.json()
-                content = data["choices"][0]["message"]["content"].strip()
-
-                if not content:
-                    raise Exception("AI returned empty response")
-
-                parsed = _parse_json(content)
-                translated = _translate_json(parsed, language)
-
-                elapsed_time = time.time() - start_time
-                _api_call_count += 1
-
-                usage = data.get("usage") or {}
-                logger.info(
-                    f"AI SUCCESS: {log_label} time={elapsed_time:.2f}s "
-                    f"calls_today={_api_call_count} "
-                    f"tokens_in={usage.get('prompt_tokens', '?')} "
-                    f"tokens_out={usage.get('completion_tokens', '?')} "
-                    f"tokens_total={usage.get('total_tokens', '?')}"
+            async with httpx.AsyncClient(timeout=180.0, verify=SSL_CONTEXT) as client:
+                response = await client.post(
+                    f"{settings.AI_BASE_URL}/chat/completions",
+                    headers={
+                        "Authorization": f"Bearer {key}",
+                        "Content-Type": "application/json",
+                    },
+                    json={
+                        "model": model,
+                        "reasoning_effort": effort if model == WRITER_MODEL else "low",
+                        # Without a thinking step the model may think aloud in the answer instead.
+                        **({"response_format": {"type": "json_object"}} if effort == "none" else {}),
+                        "messages": [
+                            {"role": "system", "content": system_prompt},
+                            {"role": "user", "content": user_prompt},
+                        ],
+                        "temperature": temp,
+                        "max_tokens": max_tokens,
+                    },
                 )
-                return translated
 
-            except json.JSONDecodeError as e:
-                last_error = e
-                logger.warning(f"AI JSON parse error on attempt {attempt+1}/{3}: {str(e)[:200]}")
-                continue
-            except httpx.TimeoutException:
-                last_error = Exception("Server timeout. Please try again.")
-                logger.error(f"AI timeout on attempt {attempt+1}/{3}")
-                continue
-            except httpx.ConnectError:
-                last_error = Exception("Cannot connect to server. Check your internet connection.")
-                logger.error(f"AI connection error on attempt {attempt+1}/{3}")
-                continue
-            except Exception as e:
-                last_error = e
-                logger.error(f"AI error on attempt {attempt+1}/{3}: {str(e)[:200]}")
-                continue
+            _check_status(response.status_code, response.headers.get("retry-after"), response.text, key, model)
+
+            data = response.json()
+            content = data["choices"][0]["message"]["content"].strip()
+
+            if not content:
+                raise Exception("AI returned empty response")
+
+            parsed = _parse_json(content)
+            translated = _translate_json(parsed, language)
+
+            elapsed_time = time.time() - start_time
+            _api_call_count += 1
+
+            usage = data.get("usage") or {}
+            logger.info(
+                f"AI SUCCESS: {log_label} model={model} time={elapsed_time:.2f}s "
+                f"calls_today={_api_call_count} "
+                f"tokens_in={usage.get('prompt_tokens', '?')} "
+                f"tokens_out={usage.get('completion_tokens', '?')} "
+                f"tokens_total={usage.get('total_tokens', '?')}"
+            )
+            return translated
+
+        except _KeyBlocked as e:
+            last_error = e
+        except (_ProviderDown, httpx.TransportError) as e:
+            last_error = e
+            failures += 1
+            await _after_provider_error(e, failures, until, log_label)
+        except Exception as e:
+            last_error = e
+            attempt += 1
+            logger.warning(f"AI unusable answer {attempt}/3: {log_label}: {type(e).__name__}: {str(e)[:200]}")
+            await asyncio.sleep(1)
 
     logger.error(f"AI FAILED after all attempts: {log_label} error={last_error}")
     raise Exception(f"AI returned invalid JSON after all attempts. Last error: {last_error}")
@@ -3728,7 +3819,7 @@ async def _call_ai_inner(system_prompt: str, user_prompt: str, language: str, lo
 async def _call_ai_stream(system_prompt: str, user_prompt: str, log_label: str, max_tokens: int = 24000):
     global _api_call_count, _daily_reset_time
 
-    async with ai_slot(f"{log_label} (stream)"):
+    async with ai_slot(f"{log_label} (stream)", _wait_until() - time.monotonic()):
         async for delta in _call_ai_stream_inner(system_prompt, user_prompt, log_label, max_tokens):
             yield delta
 
@@ -3743,102 +3834,82 @@ async def _call_ai_stream_inner(system_prompt: str, user_prompt: str, log_label:
         logger.info(f"Daily API call count reset on {today}")
 
 
-    api_keys = [k for k in [settings.AI_API_KEY, settings.AI_API_KEY_2, settings.AI_API_KEY_3, settings.AI_API_KEY_4, settings.AI_API_KEY_5] if k]
-    _live = [k for k in api_keys if k not in _exhausted_keys]
-    if _live:
-        api_keys = _live
-    if not api_keys:
-        logger.error("No AI API keys configured")
-        raise Exception("AI service not configured")
-
     last_error = None
     start_time = time.time()
+    until = _wait_until()
+    attempt = failures = 0
 
-    for key_idx, key in enumerate(api_keys):
-        for attempt in range(3):
-            if attempt > 0 or key_idx > 0:
-                await asyncio.sleep(2)
-            got_any_content = False
-            try:
-                temp = 0.25 if attempt > 0 else 0.4
-                logger.info(f"AI stream request: {log_label} attempt={attempt+1} key_idx={key_idx}")
+    while attempt < 3:
+        key = await _next_key(until)
+        got_any_content = False
+        try:
+            temp = 0.25 if attempt > 0 else 0.4
+            model = _model_for(max(attempt, failures - 1))
+            logger.info(f"AI stream request: {log_label} model={model} attempt={attempt+1}")
 
-                async with httpx.AsyncClient(timeout=180.0, verify=SSL_CONTEXT) as client:
-                    async with client.stream(
-                        "POST",
-                        f"{settings.AI_BASE_URL}/chat/completions",
-                        headers={
-                            "Authorization": f"Bearer {key}",
-                            "Content-Type": "application/json",
-                        },
-                        json={
-                            "model": settings.AI_MODEL,
-                            "messages": [
-                                {"role": "system", "content": system_prompt},
-                                {"role": "user", "content": user_prompt},
-                            ],
-                            "temperature": temp,
-                            "max_tokens": max_tokens,
-                            "stream": True,
-                        },
-                    ) as response:
-                        if response.status_code == 402:
-                            last_error = Exception("API key credits exhausted")
-                            if key not in _exhausted_keys:
-                                _exhausted_keys.add(key)
-                                logger.warning(f"AI API key {key[:8]}... credits exhausted, skipping it for the rest of this process")
+            async with httpx.AsyncClient(timeout=180.0, verify=SSL_CONTEXT) as client:
+                async with client.stream(
+                    "POST",
+                    f"{settings.AI_BASE_URL}/chat/completions",
+                    headers={
+                        "Authorization": f"Bearer {key}",
+                        "Content-Type": "application/json",
+                    },
+                    json={
+                        "model": model,
+                        "reasoning_effort": "low",
+                        "messages": [
+                            {"role": "system", "content": system_prompt},
+                            {"role": "user", "content": user_prompt},
+                        ],
+                        "temperature": temp,
+                        "max_tokens": max_tokens,
+                        "stream": True,
+                    },
+                ) as response:
+                    if response.status_code != 200:
+                        body = (await response.aread()).decode("utf-8", "replace")
+                        _check_status(response.status_code, response.headers.get("retry-after"), body, key, model)
+                    _keys_without_credit.discard(key)
+
+                    async for line in response.aiter_lines():
+                        if not line or not line.startswith("data:"):
+                            continue
+                        payload = line[len("data:"):].strip()
+                        if payload == "[DONE]":
                             break
+                        try:
+                            chunk = json.loads(payload)
+                        except json.JSONDecodeError:
+                            continue
+                        delta = (chunk.get("choices") or [{}])[0].get("delta", {}).get("content")
+                        if delta:
+                            got_any_content = True
+                            yield delta
 
-                        if response.status_code != 200:
-                            body = await response.aread()
-                            error_msg = f"AI API error: {response.status_code} - {body[:200]}"
-                            logger.error(error_msg)
-                            raise Exception(error_msg)
+            if got_any_content:
+                elapsed_time = time.time() - start_time
+                _api_call_count += 1
+                logger.info(f"AI STREAM SUCCESS: {log_label} time={elapsed_time:.2f}s calls_today={_api_call_count}")
+                return
+            raise Exception("AI returned empty response")
 
-                        async for line in response.aiter_lines():
-                            if not line or not line.startswith("data:"):
-                                continue
-                            payload = line[len("data:"):].strip()
-                            if payload == "[DONE]":
-                                break
-                            try:
-                                chunk = json.loads(payload)
-                            except json.JSONDecodeError:
-                                continue
-                            delta = (chunk.get("choices") or [{}])[0].get("delta", {}).get("content")
-                            if delta:
-                                got_any_content = True
-                                yield delta
-
-                if got_any_content:
-                    elapsed_time = time.time() - start_time
-                    _api_call_count += 1
-                    logger.info(f"AI STREAM SUCCESS: {log_label} time={elapsed_time:.2f}s calls_today={_api_call_count}")
-                    return
-                last_error = Exception("AI returned empty response")
-                continue
-
-            except httpx.TimeoutException as e:
-                if got_any_content:
-                    logger.error(f"AI stream interrupted (timeout) mid-response: {log_label}")
-                    raise Exception("Stream interrupted by a timeout partway through.") from e
-                last_error = Exception("Server timeout. Please try again.")
-                logger.error(f"AI stream timeout on attempt {attempt+1}/{3}")
-                continue
-            except httpx.ConnectError as e:
-                if got_any_content:
-                    logger.error(f"AI stream interrupted (connection) mid-response: {log_label}")
-                    raise Exception("Connection was lost partway through.") from e
-                last_error = Exception("Cannot connect to server. Check your internet connection.")
-                logger.error(f"AI stream connection error on attempt {attempt+1}/{3}")
-                continue
-            except Exception as e:
-                if got_any_content:
-                    logger.error(f"AI stream interrupted mid-response: {log_label}: {str(e)[:200]}")
-                    raise
-                last_error = e
-                logger.error(f"AI stream error on attempt {attempt+1}/{3}: {str(e)[:200]}")
-                continue
+        except _KeyBlocked as e:
+            last_error = e
+        except (_ProviderDown, httpx.TransportError) as e:
+            if got_any_content:
+                raise Exception("Connection was lost partway through.") from e
+            last_error = e
+            failures += 1
+            await _after_provider_error(e, failures, until, log_label)
+        except Exception as e:
+            if got_any_content:
+                logger.error(f"AI stream interrupted mid-response: {log_label}: {str(e)[:200]}")
+                raise
+            last_error = e
+            attempt += 1
+            logger.warning(f"AI stream unusable answer {attempt}/3: {log_label}: {str(e)[:200]}")
+            await asyncio.sleep(1)
 
     logger.error(f"AI STREAM FAILED after all attempts: {log_label} error={last_error}")
     raise Exception(f"AI streaming failed after all attempts. Last error: {last_error}")
@@ -4074,7 +4145,7 @@ The document to review:
 _MAX_TOKENS_BY_TYPE = {
     "konspekt": 7500,
     "test": 5000,
-    "prezentatsiya": 8000,
+    "prezentatsiya": 6500,
     "lektsiya": 9000,
     "amaliy": 6000,
     "igra": 6000,
@@ -4180,6 +4251,8 @@ async def generate_konspekt_stream(
         content = _translate_json(parsed, language)
         _enforce_code_relevance(content, code_policy, topic)
         yield {"stage": "format", "status": "done"}
+
+        content = await language_guard.enforce(content, language, topic, "konspekt")
 
         if language == "Таджикский" and _needs_tajik_review("konspekt", content, topic, code_policy):
             yield {"stage": "language_review", "status": "start"}
@@ -4657,18 +4730,9 @@ async def generate_all_materials(
     results = {}
     errors = {}
 
-    # Each generation burns 10-15k AI tokens. Four of them back-to-back (the
-    # old behavior: Semaphore(1) only forced one-at-a-time, with no pacing)
-    # can exceed the AI provider's tokens-per-minute cap mid-batch, failing
-    # the later types with a 429 that the retry loop can't recover from
-    # (see app/ai_service.py's _call_ai_inner - it retries the same key, it
-    # doesn't wait out a per-minute window). Spacing calls out so the batch
-    # spans more than a minute gives that window time to refill.
-    PACE_SECONDS = 12
+    unavailable: list[str] = []
 
     for i, mt in enumerate(types):
-        if i > 0:
-            await asyncio.sleep(PACE_SECONDS)
         try:
             results[mt] = await generate_material(
                 material_type=mt,
@@ -4685,12 +4749,18 @@ async def generate_all_materials(
                 source_text=source_text,
                 teacher_context=teacher_context,
             )
+        except AIUnavailable as e:
+            # The rest would wait for the same thing: the caller queues them.
+            logger.warning(f"generate_all: AI unavailable at {mt} ({e}), queueing {types[i:]}")
+            unavailable = types[i:]
+            break
         except Exception as e:
             logger.warning(f"generate_all: {mt} FAILED: {e}")
             errors[mt] = str(e)
 
     out: dict = {mt: results.get(mt) for mt in types}
     out["errors"] = errors if errors else None
+    out["unavailable"] = unavailable
     return out
 
 

@@ -1,101 +1,74 @@
 "use client";
 
 import { useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, ShieldCheck, Users, Bell, BookOpen } from "lucide-react";
+import { ArrowLeft, BookOpen, FileText, Send, ShieldCheck, Users } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
-import { usePathname } from "next/navigation";
+
+const ITEMS = [
+  { href: "/admin", label: "Пользователи", short: "Люди", icon: Users },
+  { href: "/admin/materials", label: "Материалы", short: "Материалы", icon: FileText },
+  { href: "/admin/notifications", label: "Рассылка", short: "Рассылка", icon: Send },
+  { href: "/admin/library", label: "Библиотека", short: "Книги", icon: BookOpen },
+  { href: "/admin/roles", label: "Администраторы", short: "Админы", icon: ShieldCheck },
+];
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
+  const allowed = !loading && user?.role === "admin";
 
   useEffect(() => {
-    if (loading) return;
-    if (!user) {
-      router.replace("/login");
-    } else if (user.role !== "admin") {
-      router.replace("/dashboard");
-    }
-  }, [loading, user, router]);
+    if (loading || allowed) return;
+    router.replace(user ? "/dashboard" : "/login");
+  }, [loading, allowed, user, router]);
 
-  if (loading || !user || user.role !== "admin") {
-    return (
-      <div className="grid min-h-screen place-items-center bg-background text-sm text-text-secondary">
-        Загрузка...
-      </div>
-    );
+  if (!allowed) {
+    return <div className="cabinet grid min-h-screen place-items-center bg-background text-sm text-text-secondary">Загрузка…</div>;
   }
 
   return (
-    <div className="min-h-screen bg-background">
-      <header className="sticky top-0 z-20 border-b border-border-light bg-white/90 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3">
-            <Link
-              href="/dashboard"
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-border-light bg-white text-text-secondary shadow-[0_2px_0_0_var(--color-border-light)] transition-all duration-150 hover:-translate-y-0.5"
-              aria-label="к сайту"
-            >
-              <ArrowLeft size={16} />
-            </Link>
-            <div className="flex items-center gap-2">
-              <div className="grid h-8 w-8 place-items-center rounded-lg bg-primary-50 text-primary">
-                <ShieldCheck size={16} />
-              </div>
-              <span className="text-sm font-semibold text-text-primary">Админ-панель</span>
-            </div>
-          </div>
-          <nav className="flex items-center gap-1">
-            <Link
-              href="/admin"
-              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                pathname === "/admin"
-                  ? "bg-primary-50 text-primary"
-                  : "text-text-secondary hover:bg-surface-muted"
-              }`}
-            >
-              Консоль
-            </Link>
-            <Link
-              href="/admin/roles"
-              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                pathname === "/admin/roles"
-                  ? "bg-primary-50 text-primary"
-                  : "text-text-secondary hover:bg-surface-muted"
-              }`}
-            >
-              <Users size={13} />
-              Администраторы
-            </Link>
-            <Link
-              href="/admin/notifications"
-              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                pathname === "/admin/notifications"
-                  ? "bg-primary-50 text-primary"
-                  : "text-text-secondary hover:bg-surface-muted"
-              }`}
-            >
-              <Bell size={13} />
-              Уведомления
-            </Link>
-            <Link
-              href="/admin/library"
-              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                pathname === "/admin/library"
-                  ? "bg-primary-50 text-primary"
-                  : "text-text-secondary hover:bg-surface-muted"
-              }`}
-            >
-              <BookOpen size={13} />
-              Библиотека
-            </Link>
-          </nav>
+    <div className="cabinet min-h-screen bg-background">
+      <aside className="fixed inset-y-0 left-0 z-20 hidden w-56 flex-col overflow-y-auto border-r border-border-light bg-white lg:flex">
+        <div className="flex items-center gap-2.5 px-5 py-4">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/brand/rahnamo-mark-tight.png" alt="" className="h-9 w-auto" />
+          <span className="leading-tight">
+            <span className="block text-base font-bold text-text-primary">Rahnamo</span>
+            <span className="block text-xs text-text-tertiary">Админ-панель</span>
+          </span>
         </div>
-      </header>
-      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">{children}</main>
+        <nav className="flex flex-1 flex-col gap-1 px-3">
+          {ITEMS.map(({ href, label, icon: Icon }) => (
+            <Link key={href} href={href} aria-current={pathname === href ? "page" : undefined}
+              className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition ${
+                pathname === href ? "bg-primary-50 font-semibold text-primary-dark" : "font-medium text-text-secondary hover:bg-surface-muted hover:text-text-primary"}`}>
+              <Icon className="h-[18px] w-[18px] shrink-0" />{label}
+            </Link>
+          ))}
+        </nav>
+        <Link href="/dashboard" className="m-3 flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-text-secondary transition hover:bg-surface-muted hover:text-text-primary">
+          <ArrowLeft className="h-[18px] w-[18px]" /> Вернуться на сайт
+        </Link>
+      </aside>
+
+      <div className="flex items-center gap-2 border-b border-border-light bg-white px-2 py-1.5 lg:hidden">
+        <Link href="/dashboard" aria-label="Вернуться на сайт" className="grid h-10 w-10 place-items-center rounded-lg text-text-secondary"><ArrowLeft className="h-5 w-5" /></Link>
+        <span className="text-sm font-semibold text-text-primary">Админ-панель</span>
+      </div>
+
+      <main className="pb-24 lg:pb-10 lg:pl-56">{children}</main>
+
+      <nav className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-border-light bg-white lg:hidden">
+        {ITEMS.map(({ href, short, icon: Icon }) => (
+          <Link key={href} href={href} aria-current={pathname === href ? "page" : undefined}
+            className={`flex min-w-0 flex-col items-center gap-1 py-2.5 text-[11px] font-medium ${pathname === href ? "text-primary" : "text-text-tertiary"}`}>
+            <Icon className="h-5 w-5" />{short}
+          </Link>
+        ))}
+      </nav>
     </div>
   );
 }

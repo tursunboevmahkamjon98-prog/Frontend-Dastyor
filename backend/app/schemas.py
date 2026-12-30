@@ -86,6 +86,7 @@ class EmailLogin(BaseModel):
 
 class GoogleAuthRequest(BaseModel):
     credential: str
+    language: str | None = None  # of the page, used only for a new account
 
 
 class TokenResponse(BaseModel):
@@ -586,6 +587,7 @@ class AdminUserOut(BaseModel):
     last_seen_at: datetime | None = None
     konspekt_count: int
     test_count: int
+    material_count: int = 0
     presentation_count: int
     short_id: str | None = None
 

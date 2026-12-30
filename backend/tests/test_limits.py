@@ -69,47 +69,36 @@ async def try_reserve(uid, types):
         return e.status_code
 
 
-async def test_free_once():
-    free_n = get_settings().FREE_GENERATIONS_PER_TYPE
-    attempts = free_n * 2
-    print(f"\n1. {attempts} simultaneous reservations against a brand-new account (0 balance)")
+async def test_no_free():
+    print("\n1. 20 simultaneous reservations against an empty balance: nothing is free")
     uid = await make_user(0, False)
     try:
-        results = await asyncio.gather(*[try_reserve(uid, ["konspekt"]) for _ in range(attempts)])
-        granted = [r for r in results if not isinstance(r, int)]
-        refused = [r for r in results if r == 402]
-        check(f"exactly {free_n} granted — the whole allowance, no more",
-              len(granted) == free_n, f"granted={len(granted)}")
-        check(f"the other {attempts - free_n} got 402",
-              len(refused) == attempts - free_n, f"402s={len(refused)}")
-        check("every granted one came from the free allowance",
-              bool(granted) and all(g.free_count == 1 for g in granted))
-        balance, free_used, ledger = await state(uid)
-        check("counter landed exactly on the allowance — never overshot",
-              free_used == free_n, f"counter={free_used}")
+        results = await asyncio.gather(*[try_reserve(uid, ["konspekt"]) for _ in range(20)])
+        check("all got 402", results == [402] * 20, str(results))
+        balance, _, ledger = await state(uid)
         check("balance untouched at 0", balance == 0, f"balance={balance}")
-        check(f"exactly {free_n} ledger rows", ledger == free_n, f"rows={ledger}")
+        check("no ledger rows", ledger == 0, f"rows={ledger}")
     finally:
         await cleanup(uid)
 
 
 async def test_balance_not_overspent():
-    print("\n2. Thirty simultaneous reservations against a 150-diram balance (free already used)")
-    uid = await make_user(150, True)
+    print("\n2. Thirty simultaneous reservations against a 350-diram balance")
+    uid = await make_user(350, True)
     try:
         results = await asyncio.gather(*[try_reserve(uid, ["test"]) for _ in range(30)])
         granted = [r for r in results if not isinstance(r, int)]
-        check("exactly three reservations granted (150 / 50)",
+        check("exactly three reservations granted (350 / 100)",
               len(granted) == 3, f"granted={len(granted)}")
         balance, _, ledger = await state(uid)
-        check("balance is exactly 0, never negative", balance == 0, f"balance={balance}")
+        check("the 50 that buy nothing stay, never negative", balance == 50, f"balance={balance}")
         check("three ledger rows", ledger == 3, f"rows={ledger}")
     finally:
         await cleanup(uid)
 
 
 async def test_all_or_nothing():
-    print("\n3. generate-all (4 types) against a balance that covers only 2")
+    print("\n3. generate-all (4 types) against a balance that covers only 1")
     uid = await make_user(100, True)
     try:
         result = await try_reserve(uid, ["konspekt", "test", "prezentatsiya", "lektsiya"])
@@ -127,7 +116,7 @@ async def test_refund():
     try:
         charge = await limits.reserve(uid, ["konspekt"])
         balance, _, _ = await state(uid)
-        check("charged 50", balance == 150, f"balance={balance}")
+        check("charged 100", balance == 100, f"balance={balance}")
         await limits.refund(charge, reason="test")
         balance, _, ledger = await state(uid)
         check("refunded back to 200", balance == 200, f"balance={balance}")
@@ -136,41 +125,23 @@ async def test_refund():
         await cleanup(uid)
 
 
-async def test_refund_free_slot():
-    print("\n5. The free material fails — the account keeps its free one")
-    uid = await make_user(0, False)
-    try:
-        charge = await limits.reserve(uid, ["konspekt"])
-        _, free_used, _ = await state(uid)
-        check("free slot claimed — counter went to 1", free_used == 1, f"counter={free_used}")
-        await limits.refund(charge, reason="test")
-        balance, free_used, _ = await state(uid)
-        check("free slot handed back — counter back to 0", free_used == 0, f"counter={free_used}")
-        check("no phantom balance credited", balance == 0, f"balance={balance}")
-        again = await try_reserve(uid, ["konspekt"])
-        check("the free material is available again",
-              not isinstance(again, int) and again.free_count == 1)
-    finally:
-        await cleanup(uid)
-
-
 async def test_partial_refund():
     print("\n6. generate-all where 2 of 4 types fail")
-    uid = await make_user(400, True)
+    uid = await make_user(500, True)
     try:
         charge = await limits.reserve(uid, ["konspekt", "test", "prezentatsiya", "lektsiya"])
         balance, _, _ = await state(uid)
-        check("charged 4 x 50 = 200", balance == 200, f"balance={balance}")
+        check("charged 4 x 100", balance == 100, f"balance={balance}")
         await limits.refund(charge, ["test", "lektsiya"], reason="test")
         balance, _, _ = await state(uid)
-        check("refunded exactly 2 x 50", balance == 300, f"balance={balance}")
+        check("refunded exactly 2 x 100", balance == 300, f"balance={balance}")
     finally:
         await cleanup(uid)
 
 
 async def main():
-    for t in (test_free_once, test_balance_not_overspent, test_all_or_nothing,
-              test_refund, test_refund_free_slot, test_partial_refund):
+    for t in (test_no_free, test_balance_not_overspent, test_all_or_nothing,
+              test_refund, test_partial_refund):
         await t()
     print()
     if FAIL:
@@ -179,4 +150,5 @@ async def main():
     print("all limit checks passed")
 
 
-asyncio.run(main())
+if __name__ == "__main__":
+    asyncio.run(main())

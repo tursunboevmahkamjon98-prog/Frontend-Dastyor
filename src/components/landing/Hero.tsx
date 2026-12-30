@@ -82,7 +82,7 @@ export default function Hero() {
             <span className="block text-3xl leading-[1.08] sm:text-5xl lg:text-6xl">
               {t("landing.hero.title")}
             </span>
-            <span className="mt-3 inline-flex -rotate-1 items-center gap-2 rounded-2xl bg-white px-3.5 py-1.5 text-2xl leading-none text-primary shadow-[0_6px_0_0_rgba(0,0,0,0.12)] sm:mt-4 sm:gap-2.5 sm:rounded-[1.1rem] sm:px-5 sm:py-2.5 sm:text-4xl lg:text-5xl">
+            <span className="mt-3 inline-flex -rotate-1 items-center gap-2 rounded-2xl bg-white px-3.5 py-1.5 text-2xl leading-none text-primary shadow-none sm:mt-4 sm:gap-2.5 sm:rounded-[1.1rem] sm:px-5 sm:py-2.5 sm:text-4xl lg:text-5xl">
               <Sparkles className="h-5 w-5 shrink-0 sm:h-8 sm:w-8 lg:h-9 lg:w-9" />
               {t("landing.hero.titleAccent")}
             </span>
@@ -93,7 +93,7 @@ export default function Hero() {
 
           <div className="mt-6 flex max-w-xl flex-wrap justify-center gap-2 lg:justify-start">
             {FEATURES.filter(({ id }) => id === "konspekt" || id === "test" || id === "prezentatsiya" || id === "igra").map(({ id, icon: Icon, bg, color }) => (
-              <span key={id} className={`inline-flex items-center gap-1.5 rounded-full border border-white/80 px-3 py-1.5 text-xs font-semibold shadow-[0_2px_0_0_rgba(0,0,0,0.1)] ${bg} ${color}`}>
+              <span key={id} className={`inline-flex items-center gap-1.5 rounded-full border border-white/80 px-3 py-1.5 text-xs font-semibold shadow-none ${bg} ${color}`}>
                 <Icon className="h-3.5 w-3.5 shrink-0" />
                 {t(featureTitleKey(id))}
               </span>

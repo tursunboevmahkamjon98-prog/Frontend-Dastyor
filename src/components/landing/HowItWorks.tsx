@@ -32,8 +32,8 @@ export default function HowItWorks() {
         <div className="relative grid grid-cols-1 gap-10 md:grid-cols-3">
           {STEPS.map((step, i) => (
             <Reveal key={step.n} delay={i * 140} className="flex flex-col items-center text-center">
-              <Art3D name={step.art} size={136} className="mb-4 drop-shadow-[0_12px_14px_rgba(41,19,21,0.16)]" />
-              <div className="relative z-10 mb-5 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-b from-primary-light to-primary text-white shadow-[0_4px_0_0_var(--color-primary-dark),0_12px_22px_-6px_rgba(220,38,38,0.45)]">
+              <Art3D name={step.art} size={136} className="mb-4" />
+              <div className="relative z-10 mb-5 flex h-14 w-14 items-center justify-center rounded-full bg-primary text-white shadow-[0_12px_22px_-6px_rgba(220,38,38,0.45)]">
                 <span className="text-xl font-extrabold">{i + 1}</span>
               </div>
               <h3 className="mb-2 font-semibold text-text-primary">{t(step.title)}</h3>

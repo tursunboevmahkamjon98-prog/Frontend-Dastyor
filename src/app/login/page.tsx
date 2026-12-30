@@ -7,7 +7,8 @@ import { useAuth, ApiError } from "@/lib/auth-context";
 import AuthLayout from "@/components/AuthLayout";
 import GoogleSignInButton from "@/components/GoogleSignInButton";
 import PhoneInput from "@/components/PhoneInput";
-import { useT } from "@/lib/i18n";
+import { useLocale, useT } from "@/lib/i18n";
+import { accountLanguageFromLocale } from "@/lib/messages";
 import SnowCorner from "@/components/winter/SnowCorner";
 
 
@@ -17,6 +18,7 @@ import SnowCorner from "@/components/winter/SnowCorner";
 
 export default function LoginPage() {
   const t = useT();
+  const { locale } = useLocale();
   const { login, loginWithGoogle } = useAuth();
   const router = useRouter();
   const [digits, setDigits] = useState("");
@@ -61,7 +63,7 @@ export default function LoginPage() {
     setError(null);
     setSubmitting(true);
     try {
-      await loginWithGoogle(credential);
+      await loginWithGoogle(credential, accountLanguageFromLocale(locale));
       router.push("/dashboard");
     } catch (err) {
       fail(err);

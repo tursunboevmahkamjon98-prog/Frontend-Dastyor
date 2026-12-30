@@ -73,33 +73,31 @@ export default function BillingPage() {
     return () => window.clearInterval(timer);
   }, [load]);
 
-  return <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:py-10">
+  return <main className="mx-auto max-w-5xl px-4 pt-6 sm:px-6">
     <div className="mb-7 flex items-center gap-3">
-      <Link href="/dashboard/profile" aria-label={t("common.back")} className="grid h-10 w-10 place-items-center rounded-2xl border border-border-light bg-white text-text-secondary shadow-[0_2px_0_0_var(--color-border-light)] transition-all duration-150 hover:-translate-y-0.5"><ArrowLeft size={18}/></Link>
+      <Link href="/dashboard/profile" aria-label={t("common.back")} className="grid h-10 w-10 place-items-center rounded-xl border border-border-light bg-white text-text-secondary transition-all duration-150"><ArrowLeft size={18}/></Link>
       <div><p className="text-sm font-semibold text-text-primary">{t("billing.title")}</p><p className="text-xs text-text-tertiary">{t("billing.subtitle")}</p></div>
     </div>
 
     <div className="grid gap-6 lg:grid-cols-[1.1fr_.9fr]">
       <section className="space-y-5">
-        <div className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-primary-light via-primary to-primary-dark p-6 text-white shadow-[0_4px_0_0_var(--color-primary-dark),0_20px_40px_-12px_rgba(220,38,38,0.4)]">
-          <div className="pointer-events-none absolute -right-8 -top-10 h-40 w-40 rounded-full bg-white/10 blur-2xl"/><div className="pointer-events-none absolute bottom-0 right-20 h-20 w-20 rounded-full bg-black/10 blur-2xl"/>
-          <div className="relative flex items-center gap-3"><div><p className="text-sm text-white/70">{t("billing.current")}</p><p className="text-3xl font-bold tracking-tight">{balance === null ? "—" : `${balance.toFixed(2)} ${t("nav.somoni")}`}</p></div></div>
-          <p className="relative mt-5 max-w-[17rem] text-sm pr-24 leading-6 text-white/80 sm:pr-0">{t("billing.heroDesc")}</p>
-          <Art3D name="hamyon" size={132} priority className="absolute bottom-3 right-4 h-24 w-24 drop-shadow-[0_12px_14px_rgba(70,8,8,0.4)] sm:h-[132px] sm:w-[132px]" />
+        <div className="rounded-xl border border-border-light bg-white p-5">
+          <div className="relative flex items-center gap-4"><Art3D name="hamyon" size={72} /><div><p className="text-sm text-text-secondary">{t("billing.current")}</p><p className="text-3xl font-bold tracking-tight">{balance === null ? "—" : `${balance.toFixed(2)} ${t("nav.somoni")}`}</p></div></div>
+          <p className="mt-2 text-sm leading-6 text-text-secondary">{t("billing.heroDesc")}</p>
         </div>
 
-        <div className="rounded-[28px] border border-[#229ED9]/30 bg-[#229ED9]/5 p-5 shadow-[0_3px_0_0_rgba(34,158,217,0.15)] sm:p-7">
-          <div className="flex items-center gap-3"><Art3D name="samolyot" size={56} /><div><h2 className="font-semibold text-text-primary">{bot.title}</h2><p className="text-xs text-text-tertiary">{bot.desc}</p></div></div>
-          <a href={BOT_URL} target="_blank" rel="noopener noreferrer" className="mt-5 flex w-full items-center justify-center gap-3 rounded-2xl btn-3d btn-3d-blue px-5 py-3.5 text-base font-bold"><Send size={22}/><span className="flex flex-col items-start leading-tight"><span>{bot.button}</span><span className="text-sm font-medium text-white/85">@Rahnamorahnamobot</span></span></a>
-          <p className="mt-3 text-center text-xs text-text-secondary">⏱ {bot.eta}</p>
+        <div className="rounded-xl border border-border-light bg-white p-5 sm:p-7">
+          <div className="flex items-center gap-3"><Art3D name="samolyot" size={48} /><div><h2 className="font-semibold text-text-primary">{bot.title}</h2><p className="text-xs text-text-tertiary">{bot.desc}</p></div></div>
+          <a href={BOT_URL} target="_blank" rel="noopener noreferrer" className="mt-5 flex w-full items-center justify-center gap-3 rounded-lg bg-[#1b8dc4] text-white transition hover:bg-[#177aab] px-5 py-3 text-base font-bold"><Send size={22}/><span className="flex flex-col items-start leading-tight"><span>{bot.button}</span><span className="text-sm font-medium text-white/85">@Rahnamorahnamobot</span></span></a>
+          <p className="mt-3 text-center text-xs text-text-secondary">{bot.eta}</p>
         </div>
 
         {error && <p role="alert" className="rounded-xl bg-primary-50 px-4 py-3 text-sm text-primary-dark">{error}</p>}
       </section>
 
-      <aside className="rounded-[28px] border border-border-light bg-white p-5 shadow-[0_3px_0_0_var(--color-border-light),0_18px_36px_-14px_rgba(0,0,0,0.08)] sm:p-7">
-        <div className="mb-5 flex items-center gap-3"><div className="grid h-10 w-10 place-items-center rounded-2xl bg-lecture-bg text-lecture-icon shadow-[inset_0_-2px_3px_rgba(0,0,0,0.06),inset_0_1px_1px_rgba(255,255,255,0.8)]"><Clock3 size={19}/></div><div><h2 className="font-semibold text-text-primary">{t("billing.history")}</h2><p className="text-xs text-text-tertiary">{t("billing.historySubtitle")}</p></div></div>
-        {history.length === 0 ? <div className="rounded-2xl border border-dashed border-border-light bg-surface-muted px-4 py-8 text-center text-sm text-text-tertiary">{t("billing.noRequests")}</div> : <ul className="space-y-3">{history.slice(0, 5).map((item) => <li key={item.id} className="rounded-2xl border border-border-light bg-white p-4 shadow-[0_2px_0_0_var(--color-border-light)]">
+      <aside className="rounded-xl border border-border-light bg-white p-5 sm:p-7">
+        <div className="mb-5 flex items-center gap-3"><div className="grid h-10 w-10 place-items-center rounded-xl bg-lecture-bg text-lecture-icon"><Clock3 size={19}/></div><div><h2 className="font-semibold text-text-primary">{t("billing.history")}</h2><p className="text-xs text-text-tertiary">{t("billing.historySubtitle")}</p></div></div>
+        {history.length === 0 ? <div className="rounded-xl border border-dashed border-border-light bg-surface-muted px-4 py-8 text-center text-sm text-text-tertiary">{t("billing.noRequests")}</div> : <ul className="space-y-3">{history.slice(0, 5).map((item) => <li key={item.id} className="rounded-xl border border-border-light bg-white p-4">
           <div className="flex items-start justify-between gap-3"><div><p className="font-semibold text-text-primary">{item.requested_somoni.toFixed(2)} {t("nav.somoni")}</p><p className="mt-1 text-xs text-text-tertiary">{item.note || t("billing.formTitle")}</p></div><span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold ${item.status === "approved" ? "bg-success/10 text-success" : item.status === "rejected" ? "bg-primary-50 text-primary-dark" : "bg-lecture-bg text-lecture-icon"}`}>{statusKey[item.status] ? t(statusKey[item.status]) : item.status}</span></div>
           <p className="mt-3 text-[11px] text-text-tertiary">{new Date(item.created_at).toLocaleString(locale)}</p>
           {item.admin_note && <p className="mt-2 text-xs text-text-secondary">{t("billing.adminNote")}{item.admin_note}</p>}

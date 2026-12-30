@@ -62,7 +62,7 @@ export default function NotificationBell() {
   }
 
   return (
-    <div ref={rootRef} className="fixed right-3 top-3 z-40 lg:right-5 lg:top-5">
+    <div ref={rootRef} className="notification-bell fixed right-3 top-3 z-40 lg:right-5 lg:top-5">
       <button
         type="button"
         onClick={toggleOpen}

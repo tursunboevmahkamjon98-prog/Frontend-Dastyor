@@ -3,12 +3,12 @@
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import Link from "next/link";
 import { Search, Star, Trash2, Undo2, CheckSquare, Square, X, Copy, Loader2, Download } from "lucide-react";
+import Art3D from "@/components/Art3D";
 import { materialsApi, downloadMaterial, MaterialOut, MaterialType } from "@/lib/api";
 import { MATERIAL_TYPE_CONFIG, LIBRARY_TYPES, MATERIAL_TYPE_LABEL_KEY } from "@/lib/material-types";
 import { useT } from "@/lib/i18n";
-import Art3D from "@/components/Art3D";
-import PageHero from "@/components/PageHero";
-import SnowCorner from "@/components/winter/SnowCorner";
+import PageHeader from "@/components/dashboard/PageHeader";
+import TypeIcon from "@/components/dashboard/TypeIcon";
 
 type Item = MaterialOut & { type: MaterialType };
 type Tab = "all" | MaterialType;
@@ -39,7 +39,7 @@ const DOWNLOAD_FORMAT: Record<MaterialType, "docx" | "pptx"> = {
 };
 
 const FILTER_SELECT =
-  "rounded-lg border border-border bg-white px-2.5 py-1.5 text-xs font-medium text-text-secondary shadow-[inset_0_1px_2px_rgba(0,0,0,0.03)] outline-none focus:border-primary";
+  "rounded-lg border border-border bg-white px-2.5 py-1.5 text-xs font-medium text-text-secondary outline-none focus:border-primary";
 
 export default function MaterialsPage() {
   const t = useT();
@@ -242,8 +242,8 @@ export default function MaterialsPage() {
   const isEmpty = filteredItems.length === 0;
 
   return (
-    <div className="mx-auto max-w-3xl px-4 pt-8 sm:px-6 lg:max-w-5xl lg:px-8">
-      <PageHero art="papka" title={t("materials.title")} subtitle={t("materials.subtitle")} className="max-lg:mt-7 lg:mr-14" />
+    <div className="mx-auto max-w-3xl px-4 pt-6 sm:px-6 lg:max-w-5xl lg:px-8">
+      <PageHeader title={t("materials.title")} subtitle={t("materials.subtitle")} />
 
       <div className="mb-4 flex items-center gap-2">
       <div className="relative flex-1">
@@ -252,27 +252,26 @@ export default function MaterialsPage() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder={t("materials.search")}
-          className="w-full rounded-xl border border-border bg-white py-2.5 pl-10 pr-4 text-sm text-text-primary shadow-[inset_0_2px_3px_rgba(0,0,0,0.04)] outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/10"
+          className="w-full rounded-xl border border-border bg-white py-2.5 pl-10 pr-4 text-sm text-text-primary outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/10"
         />
       </div>
         {!isEmpty && filteredItems.length > 0 && (
           <button
             onClick={() => (selectMode ? exitSelectMode() : setSelectMode(true))}
-            className="shrink-0 btn-3d btn-3d-white btn-3d-sm rounded-xl px-4 py-2.5 text-sm font-semibold"
+            className="shrink-0 rounded-lg border border-border bg-white text-text-primary hover:bg-surface-muted px-4 py-2.5 text-sm font-semibold"
           >
             {selectMode ? t("materials.cancel") : t("materials.select")}
           </button>
         )}
       </div>
 
-      <div className="mb-3 flex gap-2 overflow-x-auto pb-2 pt-1">
+      <div className="mb-3 flex gap-2 overflow-x-auto pb-1 pt-1 [scrollbar-width:none]">
         <TabChip active={tab === "all"} onClick={() => changeTab("all")}>
           {t("materials.all")}
         </TabChip>
         {}
         {LIBRARY_TYPES.map((type) => (
           <TabChip key={type} active={tab === type} onClick={() => changeTab(type)}>
-            <Art3D name={type} size={24} className="-my-1 -ml-1" />
             {t(MATERIAL_TYPE_LABEL_KEY[type])}
           </TabChip>
         ))}
@@ -307,19 +306,19 @@ export default function MaterialsPage() {
         <p className="py-10 text-center text-sm text-text-secondary">{t("common.loading")}</p>
       ) : isEmpty ? (
         <div className="flex flex-col items-center gap-2 py-8 text-center text-sm text-text-secondary">
-          <Art3D name="papka" size={96} />
+          <Art3D name="papka" size={88} />
           {query || subjectFilter !== "all" || gradeFilter !== "all" ? t("materials.nothingFound") : t("materials.empty")}
         </div>
       ) : (
-        <div className="space-y-2">
+        <div className="divide-y divide-border-light overflow-hidden rounded-xl border border-border-light bg-white">
           {filteredItems.map((item) => {
             const key = `${item.type}:${item.id}`;
             const selected = selectedIds.has(key);
             const body = (
               <>
-                <Art3D name={item.type} size={46} />
+                <TypeIcon type={item.type} />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium text-text-primary">{item.title}</p>
+                  <p className="line-clamp-2 font-medium text-text-primary sm:line-clamp-1">{item.title}</p>
                   <p className="truncate text-xs text-text-secondary">
                     {t(MATERIAL_TYPE_LABEL_KEY[item.type])} • {item.subject} • {item.grade}
                   </p>
@@ -329,13 +328,12 @@ export default function MaterialsPage() {
             return (
               <div
                 key={key}
-                className={`relative flex items-center gap-3 rounded-2xl border p-3.5 transition-all duration-150 ${
+                className={`flex flex-wrap items-center gap-x-3 px-3.5 py-2.5 transition sm:flex-nowrap ${
                   selectMode && selected
-                    ? "border-primary bg-primary-50"
-                    : "border-border-light bg-white shadow-[0_2px_0_0_var(--color-border-light)] hover:-translate-y-0.5 hover:border-primary/20 hover:shadow-[0_3px_0_0_var(--color-primary-50),0_10px_20px_-10px_rgba(220,38,38,0.15)]"
+                    ? "bg-primary-50"
+                    : "hover:bg-surface-muted"
                 }`}
               >
-                <SnowCorner className="pointer-events-none absolute -top-2 -left-1 h-5 w-9" />
                 {selectMode ? (
                   <button onClick={() => toggleSelected(item)} className="flex flex-1 items-center gap-3 min-w-0 text-left">
                     {selected ? (
@@ -347,9 +345,11 @@ export default function MaterialsPage() {
                   </button>
                 ) : (
                   <>
-                    <Link href={item.type === "prezentatsiya" ? `/dashboard/presentations/${item.id}/edit` : `/dashboard/materials/${item.type}/${item.id}`} className="flex flex-1 items-center gap-3 min-w-0">
+                    <Link href={item.type === "prezentatsiya" ? `/dashboard/presentations/${item.id}/edit` : `/dashboard/materials/${item.type}/${item.id}`} className="flex min-w-0 flex-1 basis-full items-center gap-3 sm:basis-0">
                       {body}
                     </Link>
+                    {/* On a phone the buttons go under the name, so the name is not cut. */}
+                    <div className="flex w-full items-center justify-end gap-2 sm:w-auto sm:gap-3">
                     <button onClick={() => toggleFavorite(item)} className="shrink-0 p-1.5">
                       <Star
                         className={`h-4 w-4 ${item.is_favorite ? "fill-primary text-primary" : "text-text-tertiary"}`}
@@ -376,15 +376,15 @@ export default function MaterialsPage() {
                       onClick={() => download(item)}
                       disabled={downloadingKey === key}
                       title={t("materials.download")}
-                      className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg disabled:pointer-events-none disabled:opacity-60 btn-3d btn-3d-sm"
+                      className="shrink-0 p-1.5 text-text-tertiary hover:text-primary disabled:opacity-50"
                     >
-                      <SnowCorner className="pointer-events-none absolute -top-1.5 -left-0.5 h-4 w-7" />
                       {downloadingKey === key ? (
                         <Loader2 className="h-4 w-4 animate-spin" />
                       ) : (
                         <Download className="h-4 w-4" />
                       )}
                     </button>
+                    </div>
                   </>
                 )}
               </div>
@@ -429,10 +429,10 @@ function TabChip({ active, onClick, children }: { active: boolean; onClick: () =
   return (
     <button
       onClick={onClick}
-      className={`flex shrink-0 items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-medium transition-all duration-150 ${
+      className={`flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-all duration-150 ${
         active
-          ? "btn-3d"
-          : "border border-border-light bg-white text-text-secondary hover:border-primary/25 hover:text-text-primary"
+          ? "border border-text-primary bg-text-primary text-white"
+          : "border border-border bg-white text-text-secondary hover:border-primary/25 hover:text-text-primary"
       }`}
     >
       {children}

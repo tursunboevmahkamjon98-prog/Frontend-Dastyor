@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, text, delete as sa_delete
+from sqlalchemy import select, func, literal, text, delete as sa_delete
 from sqlalchemy.orm import aliased
 from app.database import get_db
 from app.models import (
@@ -30,26 +30,56 @@ logger = get_logger(__name__)
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
 
+_MATERIAL_MODELS = {
+    "konspekt": Konspekt,
+    "lektsiya": Lecture,
+    "test": Test,
+    "prezentatsiya": Presentation,
+    "amaliy": PracticalTask,
+    "igra": Game,
+}
+
+
 @router.get("/stats", response_model=AdminDashboardStats)
 async def get_admin_stats(
     admin: User = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db),
 ):
     users = (await db.execute(select(func.count()).select_from(User))).scalar() or 0
-    konspekts = (await db.execute(select(func.count()).select_from(Konspekt))).scalar() or 0
-    tests = (await db.execute(select(func.count()).select_from(Test))).scalar() or 0
-    presentations = (await db.execute(select(func.count()).select_from(Presentation))).scalar() or 0
+    made = {
+        key: (await db.execute(select(func.count()).select_from(model))).scalar() or 0
+        for key, model in _MATERIAL_MODELS.items()
+    }
     cutoff = datetime.now(timezone.utc) - timedelta(days=7)
     active_7d = (await db.execute(
         select(func.count()).select_from(User).where(User.last_seen_at >= cutoff)
     )).scalar() or 0
     return AdminDashboardStats(
         total_users=users,
-        total_konspekts=konspekts,
-        total_tests=tests,
-        total_presentations=presentations,
-        total_materials=konspekts + tests + presentations,
+        total_konspekts=made["konspekt"],
+        total_tests=made["test"],
+        total_presentations=made["prezentatsiya"],
+        total_materials=sum(made.values()),
         active_7d_users=active_7d,
+    )
+
+
+def _count_of(model):
+    return select(func.count()).select_from(model).where(model.owner_id == User.id).scalar_subquery()
+
+
+async def _user_out(db: AsyncSession, user: User) -> AdminUserOut:
+    counts = {
+        key: (await db.execute(
+            select(func.count()).select_from(model).where(model.owner_id == user.id))).scalar() or 0
+        for key, model in _MATERIAL_MODELS.items()
+    }
+    return AdminUserOut(
+        id=user.id, full_name=user.full_name, email=user.email, phone=user.phone, role=user.role,
+        is_premium=user.is_premium, balance_somoni=user.balance_somoni, language=user.language,
+        created_at=user.created_at, last_seen_at=user.last_seen_at, short_id=user.short_id,
+        konspekt_count=counts["konspekt"], test_count=counts["test"],
+        presentation_count=counts["prezentatsiya"], material_count=sum(counts.values()),
     )
 
 
@@ -77,19 +107,13 @@ async def list_users(
     admin: User = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db),
 ):
-    k_count = (
-        select(func.count()).select_from(Konspekt).where(Konspekt.owner_id == User.id).scalar_subquery()
-    )
-    t_count = (
-        select(func.count()).select_from(Test).where(Test.owner_id == User.id).scalar_subquery()
-    )
-    p_count = (
-        select(func.count()).select_from(Presentation).where(Presentation.owner_id == User.id).scalar_subquery()
-    )
+    k_count, t_count, p_count = _count_of(Konspekt), _count_of(Test), _count_of(Presentation)
+    all_count = sum((_count_of(m) for m in _MATERIAL_MODELS.values()), literal(0))
     query = select(
         User.id, User.full_name, User.email, User.phone, User.role, User.is_premium, User.balance_dirams,
         User.language, User.created_at, User.last_seen_at, User.short_id,
         k_count.label("konspekt_count"), t_count.label("test_count"), p_count.label("presentation_count"),
+        all_count.label("material_count"),
     )
     if q:
         query = query.where(
@@ -112,7 +136,7 @@ async def list_users(
             balance_somoni=r.balance_dirams / 100,
             language=r.language, created_at=r.created_at, last_seen_at=r.last_seen_at,
             konspekt_count=r.konspekt_count, test_count=r.test_count,
-            presentation_count=r.presentation_count, short_id=r.short_id,
+            presentation_count=r.presentation_count, material_count=r.material_count, short_id=r.short_id,
         )
         for r in rows
     ]
@@ -123,6 +147,7 @@ async def count_users(
     q: str | None = None,
     premium_only: bool = False,
     admin_only: bool = False,
+    active_7d_only: bool = False,
     admin: User = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db),
 ):
@@ -136,6 +161,8 @@ async def count_users(
         query = query.where(User.is_premium.is_(True))
     if admin_only:
         query = query.where(User.role == "admin")
+    if active_7d_only:
+        query = query.where(User.last_seen_at >= datetime.now(timezone.utc) - timedelta(days=7))
     total = (await db.execute(query)).scalar() or 0
     return {"total": total}
 
@@ -161,15 +188,7 @@ async def update_user_role(
     await db.flush()
     logger.info(f"Admin {admin.email} set role={data.role} for user {user.email}")
 
-    k = (await db.execute(select(func.count()).select_from(Konspekt).where(Konspekt.owner_id == user.id))).scalar() or 0
-    t = (await db.execute(select(func.count()).select_from(Test).where(Test.owner_id == user.id))).scalar() or 0
-    p = (await db.execute(select(func.count()).select_from(Presentation).where(Presentation.owner_id == user.id))).scalar() or 0
-    return AdminUserOut(
-        id=user.id, full_name=user.full_name, email=user.email, phone=user.phone, role=user.role,
-        is_premium=user.is_premium, balance_somoni=user.balance_somoni, language=user.language,
-        created_at=user.created_at, konspekt_count=k, test_count=t, presentation_count=p,
-        short_id=user.short_id,
-    )
+    return await _user_out(db, user)
 
 
 @router.put("/users/{user_id}/premium", response_model=AdminUserOut)
@@ -188,15 +207,7 @@ async def set_premium(
     await db.flush()
     logger.info(f"Admin {admin.phone} set is_premium={data.is_premium} for user {user.phone}")
 
-    k = (await db.execute(select(func.count()).select_from(Konspekt).where(Konspekt.owner_id == user.id))).scalar() or 0
-    t = (await db.execute(select(func.count()).select_from(Test).where(Test.owner_id == user.id))).scalar() or 0
-    p = (await db.execute(select(func.count()).select_from(Presentation).where(Presentation.owner_id == user.id))).scalar() or 0
-    return AdminUserOut(
-        id=user.id, full_name=user.full_name, email=user.email, phone=user.phone, role=user.role,
-        is_premium=user.is_premium, balance_somoni=user.balance_somoni, language=user.language,
-        created_at=user.created_at, konspekt_count=k, test_count=t, presentation_count=p,
-        short_id=user.short_id,
-    )
+    return await _user_out(db, user)
 
 
 @router.put("/users/{user_id}/balance", response_model=AdminUserOut)
@@ -238,15 +249,7 @@ async def add_balance(
         f"(new balance: {new_balance / 100}) reason={data.reason!r}"
     )
 
-    k = (await db.execute(select(func.count()).select_from(Konspekt).where(Konspekt.owner_id == user.id))).scalar() or 0
-    t = (await db.execute(select(func.count()).select_from(Test).where(Test.owner_id == user.id))).scalar() or 0
-    p = (await db.execute(select(func.count()).select_from(Presentation).where(Presentation.owner_id == user.id))).scalar() or 0
-    return AdminUserOut(
-        id=user.id, full_name=user.full_name, email=user.email, phone=user.phone, role=user.role,
-        is_premium=user.is_premium, balance_somoni=user.balance_somoni, language=user.language,
-        created_at=user.created_at, konspekt_count=k, test_count=t, presentation_count=p,
-        short_id=user.short_id,
-    )
+    return await _user_out(db, user)
 
 
 @router.delete("/users/{user_id}", status_code=204)
@@ -265,16 +268,6 @@ async def delete_user(
 
     await db.delete(user)
     logger.info(f"Admin {admin.email} deleted user {user.email}")
-
-
-_MATERIAL_MODELS = {
-    "konspekt": Konspekt,
-    "lektsiya": Lecture,
-    "test": Test,
-    "prezentatsiya": Presentation,
-    "amaliy": PracticalTask,
-    "igra": Game,
-}
 
 
 async def _query_materials(db: AsyncSession, type: str | None, q: str | None,

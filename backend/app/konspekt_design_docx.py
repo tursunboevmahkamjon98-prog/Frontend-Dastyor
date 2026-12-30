@@ -24,7 +24,7 @@ from app.docx_builder import (_add_code_card, _add_formula_card,
                               _add_visual_block, _add_worked_examples, _clear_cell,
                               _set_cell_shading, _strip_item_label, _typeset_math_runs)
 from app.export_builder import _display_grade, _display_subject
-from app.konspekt_design import _FAMILIES, _LABELS, _format_duration
+from app.konspekt_design import _FAMILIES, _LABELS, _format_duration, _with_code
 from app.lecture_builder import _split_definition, _split_main_content
 from app.subject_templates import safe_font
 
@@ -388,7 +388,7 @@ def build(content: dict, L: dict, language: str, family: str) -> io.BytesIO:
     if drills:
         head({'Таджикский': 'Машқҳои мустақил', 'English': 'Practice problems',
               'Английский': 'Practice problems'}.get(language, 'Практические задачи'))
-        _bullets(doc, [d['problem'] for d in drills], s)
+        _bullets(doc, [_with_code(d) for d in drills], s)
 
     pair = str(content.get('pair_work') or '').strip()
     groups = [_strip_item_label(t) for t in _short(content.get('group_work'))]
